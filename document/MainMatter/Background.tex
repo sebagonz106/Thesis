@@ -2,7 +2,7 @@
 
 \newenvironment{demostracion}{\par\noindent\textit{Demostración.}\ }{\hfill$\square$\par\medskip}
 
-Este capítulo establece los fundamentos formales sobre los que se apoya el resto del trabajo. Se comienza por la definición precisa del problema de partición de números y de sus versiones de optimización y de decisión, se analiza su complejidad computacional, demostrando su NP-completitud y su carácter pseudopolinomial, y se introduce el ensemble de instancias aleatorias en el que se manifiesta la transición de fase que motiva la tesis. A continuación se describen los tres algoritmos objeto de estudio, esto es, la heurística de diferenciación de Karmarkar--Karp, su extensión completa mediante ramificación y poda y el recocido simulado, con énfasis en las propiedades que condicionan su comportamiento en torno a la transición.
+Este capítulo establece los fundamentos formales sobre los que se apoya el resto del trabajo. Se comienza por la definición precisa del problema de partición de números y de sus versiones de optimización y de decisión, se analiza su complejidad computacional, demostrando su NP-completitud y su carácter pseudopolinomial, y se introduce el ensemble de instancias aleatorias en el que se manifiesta la transición de fase que motiva la tesis. A continuación se describen los algoritmos objeto de estudio, esto es, la heurística de diferenciación de Karmarkar--Karp, su extensión completa mediante ramificación y poda y la búsqueda estocástica de Metropolis junto con su extensión, el recocido simulado, que se presenta como un programa de temperatura aplicado a la misma cadena, con énfasis en las propiedades que condicionan su comportamiento en torno a la transición.
 
 \section{Formulación del problema}
 
@@ -42,7 +42,7 @@ La formulación mediante signos permite, además, asociar al problema un sistema
     H(\vec{s}) = \sum_{i,j=1}^{N} s_i a_i a_j s_j,
     \label{eq:bg-hamiltonian}
 \end{equation}
-que es el hamiltoniano de un vidrio de espín de Ising de alcance infinito con acoplamientos antiferromagnéticos $J_{ij} = -a_i a_j$, y cuyo estado base coincide con la partición óptima \parencite{mertens1998,mertens2001,ferreira1998}. Esta correspondencia es el fundamento del análisis mediante mecánica estadística que se emplea en la sección~\ref{sec:bg-random} y, con una función de energía igual a $E$ o a $H$, de la aplicación del recocido simulado de la sección~\ref{sec:bg-sa}.
+que es el hamiltoniano de un vidrio de espín de Ising de alcance infinito con acoplamientos antiferromagnéticos $J_{ij} = -a_i a_j$, y cuyo estado base coincide con la partición óptima \parencite{mertens1998,mertens2001,ferreira1998}. Esta correspondencia es el fundamento del análisis mediante mecánica estadística que se emplea en la sección~\ref{sec:bg-random} y, con una función de energía igual a $E$ o a $H$, de la aplicación de la búsqueda de Metropolis y del recocido simulado de la sección~\ref{sec:bg-sa}.
 
 Existen variantes del problema que modifican el espacio de soluciones. En la partición balanceada se exige que los cardinales de $A$ y $\bar{A}$ difieran en a lo sumo una unidad, caso para el que existe una variante del algoritmo completo de la sección~\ref{sec:bg-ckk} \parencite{mertens1999}; en la partición restringida se fija la diferencia de cardinales, lo que da lugar a una segunda transición de fase \parencite{mertens2001}; y en la partición en $k$ subconjuntos se minimiza la diferencia entre la mayor y la menor de las sumas \parencite{korf1998,gent1996}. El presente trabajo se limita a la partición en dos subconjuntos sin restricción de cardinalidad.
 
@@ -395,20 +395,36 @@ Una consecuencia del orden de exploración es la propiedad de algoritmo en cualq
 
 El algoritmo se extiende a la partición balanceada \parencite{mertens1999} y a la partición en $k$ subconjuntos, para la que se combinan las subparticiones de todas las formas posibles y resulta asintóticamente mejor que el resto de procedimientos conocidos \parencite{korf1998}.
 
-\section{Recocido simulado}\label{sec:bg-sa}
+\section{Búsqueda de Metropolis y recocido simulado}\label{sec:bg-sa}
 
-El recocido simulado es una técnica estocástica de optimización que aprovecha la correspondencia entre la minimización de una función de coste y la búsqueda del estado de menor energía de un sistema físico \parencite{kirkpatrick1983}. Su ingrediente básico es el algoritmo de Metropolis \parencite{metropolis1953}, que genera una cadena de Markov sobre las configuraciones del sistema a una temperatura $T > 0$ dada. Para el espacio $\{-1,+1\}^N$ y una función de energía $H$, un paso consiste en elegir un índice $i$ uniformemente, proponer el vector $\vec{s}^{(i)}$ que resulta de invertir la componente $s_i$ y aceptar la propuesta con probabilidad $\min\{1, \me{-\Delta H/T}\}$, donde $\Delta H = H(\vec{s}^{(i)}) - H(\vec{s})$. Con ello, los movimientos que disminuyen la energía se aceptan siempre y los que la aumentan se aceptan con una probabilidad que decrece al aumentar el incremento y al disminuir la temperatura.
+La búsqueda de Metropolis y el recocido simulado son técnicas estocásticas de optimización que aprovechan la correspondencia entre la minimización de una función de coste y la búsqueda del estado de menor energía de un sistema físico \parencite{kirkpatrick1983}. En esta tesis se presentan en ese orden, porque el segundo no es sino el primero con una temperatura variable: primero se estudia la cadena de Markov de Metropolis, que opera a temperatura constante, y después el recocido simulado se define como un programa de temperatura aplicado a esa misma cadena. Las subsecciones intermedias establecen las propiedades de equilibrio de la cadena, la forma de medir su temperatura mediante la tasa de aceptación y el criterio de evaluación con presupuesto finito, que son los fundamentos del diseño experimental; la última subsección recoge las hipótesis que dicho diseño contrasta. Para evitar confusiones, en toda esta sección $S$ denota el presupuesto de cómputo, medido en barridas (véase la subsección~\ref{sec:bg-finite-time}), y no la suma de los elementos de la instancia empleada en secciones anteriores.
+
+\subsection{La cadena de Metropolis en el espacio de signos}\label{sec:bg-metropolis}
+
+El ingrediente básico es el algoritmo de Metropolis \parencite{metropolis1953}, que genera una cadena de Markov sobre las configuraciones $\vec{s} \in \{-1,+1\}^N$ a una temperatura $T > 0$ dada, a partir de una función de energía $H$ definida sobre ellas. En el problema de partición de números la energía puede tomarse igual a la discrepancia $E$, como en la función de partición de \textcite{mertens2001}, igual al hamiltoniano $E^2$ de la ecuación~\eqref{eq:bg-hamiltonian}, o incluso igual a $\log E$, alternativa que \textcite{johnson1991} probaron sin obtener mejoras apreciables. En esta tesis se adopta $H = E$: las energías quedan expresadas en las mismas unidades que los números de la instancia, lo que da sentido a la temperatura adimensional de la subsección~\ref{sec:bg-theta}. Los resultados generales de esta subsección valen para una energía $H$ cualquiera y se enuncian como tales.
+
+Sea $\vec{s}^{(i)}$ la configuración que resulta de invertir la componente $s_i$ y sea $\Delta H_i(\vec{s}) = H(\vec{s}^{(i)}) - H(\vec{s})$. Un paso de la cadena consiste en elegir un índice $i$ uniformemente en $\{1,\ldots,N\}$, proponer $\vec{s}^{(i)}$ y aceptar la propuesta con probabilidad $\min\{1, \me{-\Delta H_i/T}\}$. Con ello, los movimientos que disminuyen la energía se aceptan siempre y los que la aumentan se aceptan con una probabilidad que decrece al aumentar el incremento y al disminuir la temperatura. El núcleo de transición es, por tanto,
+\begin{equation}
+    P(\vec{s} \to \vec{s}^{(i)}) = \frac{1}{N}\,\min\bigl\{1, \me{-\Delta H_i(\vec{s})/T}\bigr\}, \qquad
+    P(\vec{s} \to \vec{s}) = 1 - \sum_{i=1}^{N} P(\vec{s} \to \vec{s}^{(i)}),
+    \label{eq:bg-kernel}
+\end{equation}
+y es nulo entre configuraciones que no difieren en exactamente una componente. Dos configuraciones son vecinas si difieren en una sola componente; esta relación es simétrica y cada vecina corresponde a un único índice $i$.
 
 \begin{theorem}[Balance detallado]\label{thm:metropolis}
-La distribución de Gibbs $\pi_T(\vec{s}) = \me{-H(\vec{s})/T}/Z_T$, con $Z_T = \sum_{\vec{s}} \me{-H(\vec{s})/T}$, es estacionaria para la cadena de Metropolis. Si $H$ no es constante, la cadena es además irreducible y aperiódica y, por tanto, converge a $\pi_T$ desde cualquier configuración inicial.
+La distribución de Gibbs $\pi_T(\vec{s}) = \me{-H(\vec{s})/T}/Z_T$, con $Z_T = \sum_{\vec{s}} \me{-H(\vec{s})/T}$, es reversible y, por tanto, estacionaria para la cadena de Metropolis.
 \end{theorem}
 
 \begin{demostracion}
-La probabilidad de transición entre dos configuraciones vecinas $\vec{s}$ y $\vec{s}'$ es $P(\vec{s}, \vec{s}') = \tfrac{1}{N}\min\{1, \me{-(H(\vec{s}') - H(\vec{s}))/T}\}$. Entonces
+Sean $\vec{s}$ y $\vec{s}' = \vec{s}^{(i)}$ dos configuraciones vecinas. Por \eqref{eq:bg-kernel},
 \[
-    \pi_T(\vec{s})\,P(\vec{s}, \vec{s}') = \frac{1}{N Z_T}\min\bigl\{\me{-H(\vec{s})/T},\, \me{-H(\vec{s}')/T}\bigr\} = \pi_T(\vec{s}')\,P(\vec{s}', \vec{s}),
+    \pi_T(\vec{s})\,P(\vec{s}, \vec{s}') = \frac{\me{-H(\vec{s})/T}}{N Z_T}\min\bigl\{1, \me{-(H(\vec{s}') - H(\vec{s}))/T}\bigr\} = \frac{1}{N Z_T}\min\bigl\{\me{-H(\vec{s})/T},\, \me{-H(\vec{s}')/T}\bigr\},
 \]
-lo que prueba la reversibilidad y, sumando sobre $\vec{s}$, la estacionariedad. Cualquier par de configuraciones se conecta mediante una sucesión de inversiones de componentes individuales, todas con probabilidad positiva, de modo que la cadena es irreducible, y si $H$ no es constante existe una configuración con alguna propuesta rechazada, es decir, con probabilidad positiva de permanecer en ella, lo que garantiza la aperiodicidad. La convergencia se sigue del teorema ergódico para cadenas de Markov finitas.
+donde se ha introducido $\me{-H(\vec{s})/T}$ dentro del mínimo. La última expresión es simétrica en $\vec{s}$ y $\vec{s}'$, de modo que $\pi_T(\vec{s})P(\vec{s}, \vec{s}') = \pi_T(\vec{s}')P(\vec{s}', \vec{s})$. La igualdad es trivial si $\vec{s}' = \vec{s}$ y ambos miembros son nulos si las configuraciones no son vecinas. Sumando sobre $\vec{s}$ se obtiene la estacionariedad:
+\[
+    \sum_{\vec{s}} \pi_T(\vec{s})\,P(\vec{s}, \vec{s}') = \pi_T(\vec{s}')\sum_{\vec{s}} P(\vec{s}', \vec{s}) = \pi_T(\vec{s}'),
+\]
+pues las probabilidades de salida de $\vec{s}'$ suman la unidad.
 \end{demostracion}
 
 La temperatura controla la concentración de $\pi_T$ en torno a las configuraciones de menor energía.
@@ -418,33 +434,271 @@ Sean $H_{\min} = \min_{\vec{s}} H(\vec{s})$ y $G$ el conjunto de configuraciones
 \end{lemma}
 
 \begin{demostracion}
-Se escribe $Z_T = \me{-H_{\min}/T}\bigl(\nnorm{G} + \sum_{\vec{s} \notin G} \me{-(H(\vec{s}) - H_{\min})/T}\bigr)$. Como cada exponente de la suma restante es negativo y tiende a $-\infty$ con $T \to 0$, el paréntesis tiende a $\nnorm{G}$, y $\pi_T(\vec{s}) = \me{-(H(\vec{s}) - H_{\min})/T}\big/\bigl(\nnorm{G} + \sum_{\vec{s}'\notin G} \cdots\bigr)$ tiene los límites indicados.
+Se escribe $Z_T = \me{-H_{\min}/T}\bigl(\nnorm{G} + \sum_{\vec{s} \notin G} \me{-(H(\vec{s}) - H_{\min})/T}\bigr)$. Como cada exponente de la suma restante es negativo y tiende a $-\infty$ con $T \to 0$, el paréntesis tiende a $\nnorm{G}$, y $\pi_T(\vec{s}) = \me{-(H(\vec{s}) - H_{\min})/T}\big/\bigl(\nnorm{G} + \sum_{\vec{s}'\notin G} \me{-(H(\vec{s}') - H_{\min})/T}\bigr)$ tiene los límites indicados.
 \end{demostracion}
 
-De ello se sigue que la energía libre $F(T) = -T\ln Z_T$ tiende a $H_{\min}$ y que la entropía tiende al logaritmo del número de estados base cuando $T \to 0$, que es la magnitud mediante la cual \textcite{mertens2001} detecta la transición de la sección~\ref{sec:bg-random}: a temperatura nula, la entropía es extensiva en la fase $\kappa < \kappa_c$ y se reduce a $\ln 2$ en la fase $\kappa > \kappa_c$, por la simetría de signos.
+De ello se sigue que la energía libre $F(T) = -T\ln Z_T$ tiende a $H_{\min}$ y que la entropía tiende al logaritmo del número de estados base cuando $T \to 0$, que es la magnitud mediante la cual \textcite{mertens2001} detecta la transición de la sección~\ref{sec:bg-random}: a temperatura nula, la entropía es extensiva en la fase $\kappa < \kappa_c$ y se reduce a $\ln 2$ en la fase $\kappa > \kappa_c$, por la simetría de signos. Conviene advertir que el lema describe la distribución estacionaria y no la dinámica: como se verá a continuación, la cadena puede quedar congelada a temperaturas mucho mayores que cero.
 
-El recocido simulado utiliza la cadena anterior con una temperatura que se reduce de forma gradual, de modo que el sistema permanezca próximo al equilibrio mientras la distribución se concentra en los estados de menor energía. Su especificación completa exige definir una temperatura inicial $T_0$, la ley de enfriamiento, el número de intentos de movimiento por temperatura y el criterio de parada, tal como recoge el algoritmo~\ref{alg:sa}. \textcite{kirkpatrick1983} emplean un enfriamiento geométrico $T_{k+1} = r\,T_k$ con razón $r = 0{,}9$ en su ejemplo de partición de circuitos, con un número de intentos por temperatura proporcional al tamaño del problema y con la detención del proceso cuando varias temperaturas consecutivas no producen aceptaciones, y \textcite{johnson1991} adoptan para el problema de partición de números un enfriamiento geométrico con razón $0{,}9$, una temperatura inicial para la cual la probabilidad de aceptar el movimiento cuesta arriba medio es $0{,}5$ y un criterio de parada basado en la tasa de aceptación y en la estabilidad del valor de la solución durante las últimas temperaturas. \textcite{angelini2026}, por su parte, utilizan un enfriamiento lineal de $T_0$ a cero con una barrida de Monte Carlo por temperatura, donde una barrida es una sucesión de $N$ intentos de movimiento.
+\paragraph{Variación de la energía.} En el problema de partición de números el incremento de energía es especialmente sencillo de calcular y tiene una estructura aritmética que condiciona la dinámica. Si se mantiene la suma con signos $X = \sum_j s_j a_j$, de modo que $E = \nnorm{X}$, la inversión de $s_i$ la transforma en $X' = X - 2 s_i a_i$. Así, tanto $E = \nnorm{X}$ como $E^2 = X^2$ se actualizan en tiempo constante.
+
+\begin{lemma}[Variación de la energía]\label{lem:energy-step}
+Sea $\vec{a}$ una instancia de enteros positivos y sea $\Delta E_i = \nnorm{X'} - \nnorm{X}$ el incremento de la discrepancia al invertir $s_i$. Entonces $\nnorm{\Delta E_i} \leq 2a_i$ y $\Delta E_i$ es un entero par. En particular, todo movimiento ascendente satisface $\Delta E_i \geq 2$.
+\end{lemma}
+
+\begin{demostracion}
+Por la desigualdad triangular inversa, $\nnorm{\Delta E_i} = \bigl|\,\nnorm{X'} - \nnorm{X}\,\bigr| \leq \nnorm{X' - X} = 2a_i$. Por otra parte, $X' - X = -2s_ia_i$ es un entero par, luego $X'$ y $X$ tienen la misma paridad. Como $\nnorm{x} \equiv x \pmod 2$ para todo entero $x$ (pues $\nnorm{x} = \pm x$ y $-x \equiv x$), también $\nnorm{X'}$ y $\nnorm{X}$ tienen la misma paridad y su diferencia es par. Un movimiento ascendente tiene $\Delta E_i > 0$ y, siendo par, $\Delta E_i \geq 2$.
+\end{demostracion}
+
+La consecuencia dinámica es inmediata: la probabilidad de aceptar un movimiento ascendente no supera $\me{-2/T}$, de modo que para $T \ll 1$ (en las unidades de los números enteros) la cadena solo acepta movimientos que no aumentan la energía y queda efectivamente congelada, sea cual sea la configuración de partida. La cota $2a_i$ fija, además, la escala natural de la temperatura: una inversión del elemento $a_i$ puede costar hasta $2a_i$, y por ello la temperatura se compara con el tamaño de los números, lo que se formaliza en la subsección siguiente. Para instancias de números reales no existe esta cota inferior, pues los incrementos no están discretizados.
+
+\begin{theorem}[Ergodicidad y primera visita]\label{thm:ergodic}
+Sea $\vec{a}$ una instancia de $N \geq 2$ enteros positivos con máximo $a_{\max}$, y sea $H = E$.
+\begin{enumerate}
+    \item[(a)] Para $T > 0$ la cadena de Metropolis es irreducible y aperiódica y, por tanto, converge a $\pi_T$ desde cualquier configuración inicial.
+    \item[(b)] Sea $(T_n)_{n \geq 1}$ una sucesión de temperaturas fijada de antemano con $T_n \geq T_{\min} > 0$ para todo $n$, de modo que la cadena puede ser no homogénea. Para toda configuración $\vec{s}^{\ast}$ y todo entero $m \geq 0$, el tiempo de primera visita $\tau$ a $\vec{s}^{\ast}$, medido en intentos, cumple, desde cualquier configuración inicial,
+    \begin{equation}
+        \Pr(\tau > mN) \leq (1 - \delta)^m, \qquad \delta = \Bigl(\frac{1}{N}\,\me{-2a_{\max}/T_{\min}}\Bigr)^{N},
+        \label{eq:bg-hitting}
+    \end{equation}
+    y, en consecuencia, $\tau$ es finito casi seguramente y $\mathbb{E}[\tau] \leq N/\delta$.
+\end{enumerate}
+\end{theorem}
+
+\begin{demostracion}
+Sea $p_{\min} = \frac{1}{N}\me{-2a_{\max}/T_{\min}}$. Para cada vecina $\vec{s}^{(i)}$ y cada paso $n$, el lema~\ref{lem:energy-step} da $\Delta E_i \leq 2a_i \leq 2a_{\max}$, luego
+\[
+    P_n(\vec{s} \to \vec{s}^{(i)}) = \tfrac{1}{N}\min\bigl\{1, \me{-\Delta E_i/T_n}\bigr\} \geq \tfrac{1}{N}\me{-2a_{\max}/T_n} \geq p_{\min},
+\]
+donde la primera desigualdad vale tanto si $\Delta E_i \leq 0$ (el mínimo es $1$) como si $\Delta E_i > 0$, y la segunda porque $T_n \geq T_{\min}$. Es decir, toda arista del hipercubo $\{-1,+1\}^N$ se recorre con probabilidad al menos $p_{\min} > 0$ en cada paso.
+
+(b) Dadas dos configuraciones $\vec{s}$ y $\vec{s}^{\ast}$, que difieren en $d \leq N$ componentes, existe una sucesión de $d$ inversiones que lleva de una a otra. Cada inversión se produce con probabilidad al menos $p_{\min}$, de modo que la probabilidad de recorrer exactamente esa sucesión en $d$ pasos es al menos $p_{\min}^{d} \geq p_{\min}^{N} = \delta$, pues $p_{\min} \leq 1$. Por tanto, desde cualquier configuración, la probabilidad de visitar $\vec{s}^{\ast}$ en los próximos $N$ pasos es al menos $\delta$, y la de no visitarla es a lo sumo $1 - \delta$. Como la sucesión de temperaturas es determinista, la cadena cumple la propiedad de Markov en cada paso y la cota anterior se aplica a cada bloque de $N$ pasos condicionada a cualquier historia previa. Encadenando $m$ bloques se obtiene \eqref{eq:bg-hitting}. Para la esperanza, $\mathbb{E}[\tau] = \sum_{n \geq 0}\Pr(\tau > n) \leq N\sum_{m \geq 0}\Pr(\tau > mN) \leq N\sum_{m \geq 0}(1-\delta)^m = N/\delta$, donde la primera desigualdad agrupa los $N$ valores de $n$ de cada bloque, que comparten la cota de su extremo izquierdo.
+
+(a) Si $T_n \equiv T$, la cota anterior muestra que desde cualquier configuración se alcanza cualquier otra con probabilidad positiva: la cadena es irreducible. Para la aperiodicidad basta hallar una configuración con probabilidad positiva de permanecer en ella, pues en una cadena irreducible esto fuerza periodo $1$. Sea $\vec{s}^{+} = (+1,\ldots,+1)$, con $E(\vec{s}^{+}) = \sum_j a_j$. Al invertir $s_i$ se obtiene $\nnorm{\sum_j a_j - 2a_i}$, que difiere de $\sum_j a_j$ porque $a_i > 0$ y $a_i \neq \sum_j a_j$ (hay al menos otro elemento positivo). Así, todo vecino de $\vec{s}^{+}$ tiene energía distinta. Si alguno tiene energía mayor, $\vec{s}^{+}$ rechaza esa propuesta con probabilidad $\frac{1}{N}(1 - \me{-\Delta E/T}) > 0$. Si todos tienen energía menor, cualquiera de ellos, $\vec{s}'$, tiene a $\vec{s}^{+}$ como vecino de energía mayor y es $\vec{s}'$ quien rechaza esa propuesta con probabilidad positiva. En ambos casos existe una configuración con $P(\vec{s}, \vec{s}) > 0$. Irreducible y aperiódica, la cadena converge a su única distribución estacionaria, que por el teorema~\ref{thm:metropolis} es $\pi_T$.
+\end{demostracion}
+
+La cota \eqref{eq:bg-hitting} es extremadamente pesimista: $\delta$ decrece como $\me{-O(N a_{\max}/T)}\,N^{-N}$, por lo que garantiza la finitud de los tiempos de primera visita, no su tamaño práctico. Su valor es conceptual y se emplea en la subsección~\ref{sec:bg-finite-time}. Obsérvese que, como una barrida consta de $N$ intentos (véase más adelante), \eqref{eq:bg-hitting} afirma que $\Pr(\tau > m \text{ barridas}) \leq (1-\delta)^m$.
+
+\paragraph{El algoritmo.} El algoritmo~\ref{alg:metropolis} recoge la búsqueda de Metropolis tal como se emplea en este trabajo: temperatura constante $T = \theta\langle a\rangle$, con $\theta$ la temperatura adimensional introducida en la subsección siguiente, registro de la mejor configuración visitada y detención al hallar una partición perfecta o al agotar el presupuesto de $S$ barridas, donde una barrida es una sucesión de $N$ intentos de movimiento.
 
 \begin{algorithm}[H]
-\caption{Recocido simulado}\label{alg:sa}
-\KwData{instancia $\vec{a}$, función de energía $H$, temperatura inicial $T_0$, razón de enfriamiento $r$, intentos por temperatura $L$}
-\KwResult{mejor configuración $\vec{s}^\ast$ encontrada}
-$\vec{s} \leftarrow$ vector de signos aleatorio; \quad $\vec{s}^\ast \leftarrow \vec{s}$; \quad $T \leftarrow T_0$\;
-\While{no se cumpla el criterio de parada}{
-  \For{$l \leftarrow 1$ \KwTo $L$}{
-    elegir $i \in \{1, \ldots, N\}$ uniformemente; \quad $\Delta \leftarrow H(\vec{s}^{(i)}) - H(\vec{s})$\;
-    \If{$\Delta \leq 0$ \textbf{o} $u < \me{-\Delta/T}$, con $u$ uniforme en $[0,1)$}{
-      $\vec{s} \leftarrow \vec{s}^{(i)}$\;
-      \If{$H(\vec{s}) < H(\vec{s}^\ast)$}{$\vec{s}^\ast \leftarrow \vec{s}$\;}
-    }
+\caption{Búsqueda de Metropolis}\label{alg:metropolis}
+\KwData{instancia $\vec{a}$ de enteros positivos, temperatura adimensional $\theta$, presupuesto $S$ en barridas}
+\KwResult{mejor discrepancia $E^\ast$ hallada y configuración $\vec{s}^\ast$ que la alcanza}
+$T \leftarrow \theta\langle a\rangle$; \quad $\vec{s} \leftarrow$ vector de signos aleatorio; \quad $X \leftarrow \sum_{j} s_j a_j$; \quad $\vec{s}^\ast \leftarrow \vec{s}$; \quad $E^\ast \leftarrow \nnorm{X}$\;
+\For{$n \leftarrow 1$ \KwTo $S N$}{
+  elegir $i \in \{1, \ldots, N\}$ uniformemente; \quad $X' \leftarrow X - 2 s_i a_i$; \quad $\Delta \leftarrow \nnorm{X'} - \nnorm{X}$\;
+  \If{$\Delta \leq 0$ \textbf{o} $u < \me{-\Delta/T}$, con $u$ uniforme en $[0,1)$}{
+    $s_i \leftarrow -s_i$; \quad $X \leftarrow X'$\;
+    \If{$\nnorm{X} < E^\ast$}{$E^\ast \leftarrow \nnorm{X}$; \quad $\vec{s}^\ast \leftarrow \vec{s}$\;}
+    \If{$E^\ast \leq 1$}{\Return{$E^\ast, \vec{s}^\ast$}\;}
   }
-  $T \leftarrow r\,T$\;
 }
-\Return{$\vec{s}^\ast$}\;
+\Return{$E^\ast, \vec{s}^\ast$}\;
 \end{algorithm}
 
-En el problema de partición de números el cálculo del incremento es especialmente barato. Si se mantiene la suma con signos $X = \sum_j s_j a_j$, la inversión de $s_i$ la transforma en $X - 2 s_i a_i$, de modo que tanto $E = \nnorm{X}$ como $H = X^2$ se actualizan en tiempo constante. La energía puede tomarse igual a $E$, como en la función de partición de \textcite{mertens2001}, o igual a $H = E^2$, o incluso a $\log E$, alternativa que \textcite{johnson1991} probaron sin obtener mejoras apreciables. Por otra parte, la vecindad natural, que invierte uno o dos elementos, define una familia de vecindades $\mathrm{SW}_k$ cuyo tamaño crece como $N^k$, lo que vuelve inviables las de $k > 2$.
+Cada intento cuesta tiempo constante gracias a la actualización de $X$. Por otra parte, la vecindad natural que invierte uno o dos elementos define una familia de vecindades $\mathrm{SW}_k$ cuyo tamaño crece como $N^k$, lo que vuelve inviables las de $k > 2$; aquí se emplea siempre $\mathrm{SW}_1$. El mensaje principal de la subsección es que la búsqueda de Metropolis es el caso límite del recocido simulado en que la temperatura no varía; el resto de la sección explica qué añade, o no, variar la temperatura.
 
-El comportamiento del algoritmo sobre este problema se ve condicionado por el paisaje de energía. Los movimientos elementales modifican la discrepancia en cantidades del orden de $1/N$ o mayores, mientras que la discrepancia óptima es del orden de $\sqrt{N}\,2^{-N}$, de modo que las soluciones razonables son óptimos locales enterrados en valles profundos, y el terreno resulta tan accidentado que configuraciones vecinas difieren enormemente en calidad \parencite{johnson1991}. \textcite{ferreira1998} calculan que el número de mínimos locales de la vecindad $\mathrm{SW}_1$ es del orden de $2^N/N^{3/2}$, con energía típica del orden de $2/N$, y \textcite{mertens2001} muestra que las particiones de coste similar son prácticamente independientes entre sí, lo que es coherente con la equivalencia con un problema de costes aleatorios y con la imposibilidad de que un método guiado por la vecindad supere a la búsqueda aleatoria. Los resultados experimentales de \textcite{johnson1991} son consistentes con este análisis: sobre instancias de reales uniformes con $200$ y $500$ elementos y tiempo de ejecución limitado, el recocido simulado no resultó competitivo con la heurística de Karmarkar--Karp y, a igualdad de tiempo de cómputo, no superó a múltiples ejecuciones de optimización local desde inicios aleatorios. \textcite{ruml1996} mostraron que representaciones alternativas de las particiones mejoran de manera notable a los métodos estocásticos, aunque, según \textcite{korf1998}, la mejora queda por debajo de la lograda por el algoritmo completo.
+\subsection{Temperatura adimensional y propiedades de equilibrio}\label{sec:bg-theta}
 
-La evaluación de un algoritmo estocástico requiere precisar el presupuesto de tiempo con que se ejecuta, porque este condiciona el resultado. \textcite{angelini2026} demuestran, para el recocido simulado aplicado a la satisfacibilidad aleatoria, que si el tiempo total escala como $t = A N^z$, las curvas de la probabilidad de éxito frente al parámetro de control correspondientes a distintos tamaños se cruzan en un punto que define el umbral algorítmico de ese régimen, y que el umbral aumenta al pasar del tiempo lineal al cuadrático y al cúbico, sin mejorar más allá. En el régimen de tiempo lineal, con un número fijo de barridas, no se observan cruces y las estimaciones del umbral exigen extrapolaciones inciertas, de modo que resultan preferibles los regímenes superlineales. Cuando los cruces entre tamaños $N$ y $2N$ dependen del tamaño, el umbral se extrapola mediante $\alpha_{\mathrm{cruce}}(N, 2N) = \alpha - c N^{-\omega}$. Este marco se formuló para otros problemas, pero su metodología, basada en el escalado de tamaño finito y en la variación explícita del tiempo de ejecución, es aplicable a la medición de la probabilidad de hallar una partición perfecta en función de $\kappa$ y constituye la referencia metodológica para el análisis del recocido simulado en torno a la transición.
+Las energías de una instancia escalan con el tamaño de sus números: si todos los $a_i$ se multiplican por $\lambda > 0$, también lo hacen $X$, $E$ y todos los incrementos $\Delta E_i$, y el núcleo \eqref{eq:bg-kernel} con temperatura $\lambda T$ coincide con el original. La dinámica depende, pues, de la temperatura solo a través de su cociente con la escala de los números, y se trabaja con la temperatura adimensional
+\begin{equation}
+    \theta = \frac{T}{\langle a \rangle}, \qquad \langle a \rangle = \frac{1}{N}\sum_{i=1}^{N} a_i \simeq 2^{b-1},
+    \label{eq:bg-theta}
+\end{equation}
+de modo que $T = \theta\langle a\rangle$ en cada instancia. La aproximación $\langle a\rangle \simeq 2^{b-1}$ se debe a que la media de la distribución uniforme en $\{1,\ldots,A\}$ es $(A+1)/2$. En lo sucesivo, $\sigma$ denota la desviación típica de $X_{\vec{s}}$ sobre configuraciones aleatorias, $\sigma^2 = N\langle a^2\rangle \simeq NA^2/3$, calculada en la sección~\ref{sec:bg-random}, de modo que $\sigma \simeq 2^b\sqrt{N/3}$.
+
+\paragraph{Densidad de estados.} Para conocer la distribución de la energía bajo $\pi_T$ se necesita el número de configuraciones de cada energía. Sea $n(x) = \nnorm{\{\vec{s} : X_{\vec{s}} = x\}}$. El teorema local del límite empleado en la sección~\ref{sec:bg-random} da, para $x \equiv \sum_i a_i \pmod 2$ y para una instancia típica,
+\begin{equation}
+    n(x) \simeq g_0\,\me{-x^2/(2\sigma^2)}, \qquad g_0 = 2^N\,\frac{2}{\sqrt{2\pi}\,\sigma} = \frac{2^{N+1}}{\sqrt{2\pi}\,\sigma} = \frac{2^N}{A}\sqrt{\frac{6}{\pi N}},
+    \label{eq:bg-dos}
+\end{equation}
+donde el factor $2$ es el espaciamiento de la red de valores de $X$, y la última igualdad sigue de $\sigma = A\sqrt{N/3}$. Es la misma cantidad $\mathbb{E}[Z_0 \mid S\text{ par}]$ calculada mediante el primer momento en la sección~\ref{sec:bg-random}, como corresponde. Para $E = \nnorm{X}$ pequeño frente a $\sigma$, la densidad de estados es, por tanto, aproximadamente constante, $g(E) \simeq g_0$, lo que respalda el carácter de energía aleatoria del problema \parencite{bauke2004}. En las unidades de \textcite{bauke2004}, donde $E = \nnorm{\sum_i a_i s_i}/\sqrt{N}$ con $a_i \in (0,1]$, la densidad es $g(E) \simeq \sqrt{6/\pi}\,\me{-3E^2/2}$, que es la anterior reescalada y $\simeq g(0)$ mientras $E$ sea pequeño frente a $1$. En esas unidades, $T = \theta\langle a \rangle$ equivale a $E \sim \theta/(2\sqrt{N})$, y la proporción
+\begin{equation}
+    \frac{T}{\sigma} = \frac{\theta\,2^{b-1}}{2^b\sqrt{N/3}} = \frac{\sqrt{3}}{2}\,\frac{\theta}{\sqrt{N}}
+    \label{eq:bg-t-sigma}
+\end{equation}
+indica que la aproximación plana es buena mientras $\theta \ll \sqrt{N}$. Esta condición, que se deduce aquí a partir de la forma gaussiana y no se atribuye al artículo citado, es un límite de la proposición siguiente y no un detalle: para $\theta$ grandes deja de valer.
+
+\begin{theorem}[Equilibrio a baja energía]\label{thm:equilibrium}
+Sea $\vec{a}$ una instancia de enteros que cumple \eqref{eq:bg-dos}, sea $Q = \nnorm{\{\vec{s} : E(\vec{s}) \leq 1\}}$ el número de configuraciones perfectas (el doble que el de particiones perfectas) y sea $1 \ll T \ll \sigma$. Entonces, bajo $\pi_T$,
+\begin{equation}
+    Z_T \simeq g_0\,T, \qquad \langle E \rangle_{\pi_T} \simeq T, \qquad \pi_T(E \leq 1) \simeq \frac{Q}{g_0\,T},
+    \label{eq:bg-equilibrium}
+\end{equation}
+y la energía se distribuye aproximadamente de forma exponencial con media $T$, es decir, $\langle E\rangle/\langle a\rangle \simeq \theta$. Más precisamente, $Z_T = g_0T\,(1 - T^2/\sigma^2 + \cdots)$ y $\langle E\rangle = T\,(1 - 2T^2/\sigma^2 + \cdots)$, con correcciones relativas adicionales de orden $1/T$ por la discretización de la energía.
+\end{theorem}
+
+\begin{demostracion}
+Con $H = E = \nnorm{X}$, la función de partición es $Z_T = \sum_x n(x)\,\me{-\nnorm{x}/T}$, sobre los $x \equiv \sum_i a_i \pmod 2$. El sumando $f(x) = g_0\,\me{-\nnorm{x}/T - x^2/(2\sigma^2)}$ varía en la escala $T \gg 1$, mientras que la red tiene espaciamiento $2$; por la regla del trapecio, con error relativo $O(1/T)$, la suma es $\tfrac{1}{2}\int_{\mathbb{R}} f(x)\,\diff{x} = g_0\int_0^{\infty}\me{-u/T - u^2/(2\sigma^2)}\,\diff{u}$. Como el integrando decae en $u \sim T \ll \sigma$, se desarrolla $\me{-u^2/(2\sigma^2)} = 1 - u^2/(2\sigma^2) + \cdots$ y se emplea $\int_0^\infty u^k\me{-u/T}\diff{u} = k!\,T^{k+1}$:
+\begin{align*}
+    Z_T &\simeq g_0\Bigl(T - \frac{2T^3}{2\sigma^2}\Bigr) = g_0T\Bigl(1 - \frac{T^2}{\sigma^2}\Bigr),\\
+    \sum_x \nnorm{x}\,n(x)\,\me{-\nnorm{x}/T} &\simeq g_0\Bigl(T^2 - \frac{6T^4}{2\sigma^2}\Bigr) = g_0T^2\Bigl(1 - \frac{3T^2}{\sigma^2}\Bigr),
+\end{align*}
+y el cociente de ambas da $\langle E\rangle = T(1 - 3T^2/\sigma^2)/(1 - T^2/\sigma^2) = T(1 - 2T^2/\sigma^2 + \cdots)$. A orden dominante, la densidad de $E$ bajo $\pi_T$ es proporcional a $\me{-u/T}$, es decir, exponencial de media $T$. Por último, toda configuración perfecta tiene $E = \sum_i a_i \bmod 2 \in \{0,1\}$, de modo que contribuye con $\me{-E/T} = 1 + O(1/T)$, y $\pi_T(E \leq 1) = Q(1 + O(1/T))/Z_T$.
+\end{demostracion}
+
+Con \eqref{eq:bg-t-sigma}, $T^2/\sigma^2 = 3\theta^2/(4N)$, de modo que $\langle E\rangle/\langle a\rangle \simeq \theta\,(1 - 3\theta^2/(2N))$: la igualdad $\langle E\rangle/\langle a\rangle = \theta$ es exacta a orden dominante y se degrada, por defecto, cuando $\theta$ se aproxima a $\sqrt{N}$. La proposición revela además que $\pi_T(E \leq 1)$ es proporcional a $1/T$ con constante $Q/g_0$, y que, para instancias con suma par, $\mathbb{E}[Q] = \mathbb{E}[Z_0] \simeq g_0$ por la sección~\ref{sec:bg-random}: $Q/g_0$ mide cuántas particiones perfectas tiene la instancia en relación con su número medio, y vale en promedio $1$ en la fase fácil y casi siempre $0$ en la difícil. Por otra parte, el número de configuraciones de energía menor que $T$ es $g_0T = \theta\,2^N\sqrt{3/(2\pi N)}$, exponencialmente grande para cualquier $\theta$ no exponencialmente pequeño. En consecuencia, la termodinámica de equilibrio a $\theta = O(1)$ está muy por encima de la temperatura de condensación del modelo de energía aleatoria, y la pérdida de desempeño a temperaturas bajas que se observa en la práctica es un fenómeno de la dinámica, no del equilibrio.
+
+\paragraph{Consecuencia heurística.} Si la cadena produjera muestras independientes de $\pi_T$ cada $t_{\mathrm{dec}}$ pasos, el número esperado de muestras hasta hallar una partición perfecta sería $1/\pi_T(E \leq 1) \simeq g_0T/Q$, que disminuye con $T$. Pero el tiempo de decorrelación $t_{\mathrm{dec}}$ crece al bajar la temperatura, como se cuantifica de forma heurística en la subsección~\ref{sec:bg-acceptance}. De la competencia entre ambos efectos cabe esperar una meseta de buen desempeño en $\theta$ y un colapso cuando la cadena se congela. Se trata de un argumento heurístico que los experimentos contrastan, no de un resultado.
+
+\paragraph{Contexto de la literatura.} \textcite{bauke2004} afirman lo siguiente. Primero, los niveles de energía vecinos y las configuraciones energéticamente adyacentes no están correlacionados en casi todo el eje de energía, lo que constituye la conjetura de energía aleatoria \emph{local}, corroborada numéricamente; el teorema de \textcite{borgs2001} la prueba para los niveles más bajos. Segundo, por tanto, no existe relación entre geometría y energía que un algoritmo de optimización pueda aprovechar. Tercero, un solo giro desde un mínimo local hace olvidar de dónde se viene, lo que, según los autores, encaja con que el problema se comporte como un modelo de trampas bajo la dinámica de Metropolis, resultado que atribuyen a Junier y Kurchan. El rango de energías en el que vale la descorrelación debe contrastarse con el texto original antes de invocarlo como tal.
+
+\subsection{La aceptación como termómetro}\label{sec:bg-acceptance}
+
+La temperatura $\theta$ no es observable directamente en una ejecución, pero sí lo es la fracción de propuestas aceptadas. La aceptación de una configuración es $a(\vec{s}) = \frac{1}{N}\sum_{i}\min\{1, \me{-\Delta E_i(\vec{s})/T}\}$, y la aceptación de equilibrio es su media bajo $\pi_T$,
+\begin{equation}
+    \alpha_{\mathrm{eq}}(\theta) = \mathbb{E}_{\pi_T}\Bigl[\frac{1}{N}\sum_{i=1}^{N}\min\bigl\{1, \me{-\Delta E_i/T}\bigr\}\Bigr].
+    \label{eq:bg-alpha}
+\end{equation}
+Por el teorema ergódico para cadenas de Markov finitas, el promedio temporal de $a(\vec{s}_n)$ converge casi seguramente a $\alpha_{\mathrm{eq}}$; en la práctica se estima descartando un periodo de relajación, que en este trabajo es el primer $20\,\%$ de las barridas.
+
+\begin{theorem}[Aceptación de equilibrio]\label{thm:acceptance}
+En las hipótesis del teorema~\ref{thm:equilibrium}, con $a_{\max} \ll \sigma$ (es decir, $N \gg 1$), la probabilidad de aceptar en equilibrio una propuesta que invierte el índice $i$ es
+\begin{equation}
+    \alpha_i \simeq \me{-a_i/T}, \qquad \text{y por tanto} \qquad \alpha_{\mathrm{eq}} \simeq \frac{1}{N}\sum_{i=1}^{N}\me{-a_i/T} \simeq \frac{\theta}{2}\bigl(1 - \me{-2/\theta}\bigr),
+    \label{eq:bg-acceptance}
+\end{equation}
+donde la última aproximación promedia sobre la distribución uniforme de los $a_i$ en $\{1,\ldots,A\}$ y no depende de $N$ ni de $b$.
+\end{theorem}
+
+\begin{demostracion}
+Sean $D_i = \{\vec{s} : \Delta E_i(\vec{s}) < 0\}$ y $U_i = \{\vec{s} : \Delta E_i(\vec{s}) > 0\}$. La aplicación $\vec{s} \mapsto \vec{s}^{(i)}$ es una involución que cumple $\Delta E_i(\vec{s}^{(i)}) = -\Delta E_i(\vec{s})$, luego lleva $D_i$ en $U_i$. Para $\vec{s} \in U_i$ y $\vec{s}' = \vec{s}^{(i)} \in D_i$ se tiene $\pi_T(\vec{s})\me{-\Delta E_i(\vec{s})/T} = \pi_T(\vec{s}')$, por el balance detallado. Sumando,
+\[
+    \sum_{\vec{s} \in U_i}\pi_T(\vec{s})\,\me{-\Delta E_i(\vec{s})/T} = \sum_{\vec{s}' \in D_i}\pi_T(\vec{s}') = \pi_T(D_i).
+\]
+El primer miembro es la probabilidad de aceptar un ascenso y el segundo la de proponer un descenso, que se acepta siempre. Con $Z_i = \{\Delta E_i = 0\}$ resulta $\alpha_i = 2\pi_T(D_i) + \pi_T(Z_i)$.
+
+Falta calcular $\pi_T(D_i)$. Sea $Y = X - s_ia_i$ la suma de las demás componentes y $\varsigma = s_i$. Entonces $\pi_T(Y = y, \varsigma) \propto n_{-i}(y)\,\me{-\nnorm{y + \varsigma a_i}/T}$, donde $n_{-i}(y)$ cuenta las configuraciones de las demás componentes con suma $y$ y es aproximadamente constante en $\nnorm{y} \lesssim T + a_{\max} \ll \sigma$ por \eqref{eq:bg-dos}. La inversión de $s_i$ cambia $\nnorm{y + \varsigma a_i}$ por $\nnorm{y - \varsigma a_i}$ y es descendente si y solo si $\nnorm{y + \varsigma a_i}^2 - \nnorm{y - \varsigma a_i}^2 = 4\varsigma a_i y > 0$, es decir, si $\varsigma y > 0$. Pasando las sumas sobre $y$ a integrales, con error relativo $O(1/T)$,
+\[
+    \pi_T(D_i) = \frac{\sum_{\varsigma = \pm 1}\int_{\varsigma y > 0}\me{-\nnorm{y + \varsigma a_i}/T}\diff{y}}{\sum_{\varsigma = \pm 1}\int_{\mathbb{R}}\me{-\nnorm{y + \varsigma a_i}/T}\diff{y}} = \frac{2\,T\me{-a_i/T}}{2\cdot 2T} = \tfrac{1}{2}\me{-a_i/T},
+\]
+pues para $\varsigma y > 0$ se tiene $\nnorm{y + \varsigma a_i} = \nnorm{y} + a_i$ y $\int_0^\infty \me{-(u + a_i)/T}\diff{u} = T\me{-a_i/T}$, mientras que cada integral sobre $\mathbb{R}$ vale $2T$. Por último, $\Delta E_i = 0$ equivale a $X' = -X$, es decir, a $y = 0$, un único valor de la red de espaciamiento $2$, de probabilidad relativa $O(1/T)$ frente a $\pi_T(D_i)$. Luego $\alpha_i = \me{-a_i/T}(1 + O(1/T))$. El promedio sobre $i$ da la primera igualdad de \eqref{eq:bg-acceptance}. Para la segunda, con $a$ uniforme en $\{1,\ldots,A\}$ y $T = \theta(A+1)/2 \simeq \theta A/2$, $\frac{1}{A}\sum_{a}\me{-a/T} \simeq \frac{1}{A}\int_0^A \me{-a/T}\diff{a} = \frac{T}{A}(1 - \me{-A/T}) = \frac{\theta}{2}(1 - \me{-2/\theta})$.
+\end{demostracion}
+
+Los resultados se interpretan así. Una propuesta sobre el elemento $a_i$ se acepta con probabilidad $\me{-a_i/T}$: a temperatura $\theta$, solo los números menores que $T$ son realmente móviles, que es una fracción $\simeq\theta/2$ de ellos cuando $\theta \ll 1$. Además, $\alpha_{\mathrm{eq}}$ es función de $\theta$ solamente, lo que justifica el uso de la aceptación como termómetro transferible entre tamaños $N$ y precisiones $b$; esta es una predicción heurística que los experimentos de calibración contrastan, no un dato.
+
+\paragraph{Ventana de temperaturas.} \textcite{johnson1991} fijan la temperatura inicial para una razón de aceptación inicial $\mathrm{INITPROB} = 0{,}5$, estimada a partir de movimientos ascendentes de soluciones iniciales aleatorias, y declaran el sistema congelado cuando la aceptación cae por debajo de aproximadamente el $1\,\%$ sin mejoras. La adaptación al problema de partición de números exige medir la aceptación en equilibrio y no desde un estado aleatorio. En un estado aleatorio, $\nnorm{X} \gg a_i$, y la mitad de las inversiones reducen $\nnorm{X}$ por construcción, de modo que se aceptan siempre. Con la notación anterior, la aceptación desde un estado aleatorio es del orden de $\frac{1}{2}(1 + \me{-2a_i/T})$, que supera a $\me{-a_i/T}$ por la desigualdad entre las medias aritmética y geométrica de $1$ y $\me{-2a_i/T}$, y nunca baja de $1/2$; esa estimación sobreestima, por tanto, la aceptación de equilibrio a la misma temperatura. Se definen entonces
+\begin{equation}
+    \theta_{\mathrm{hot}}:\ \alpha_{\mathrm{eq}}(\theta_{\mathrm{hot}}) = 0{,}5, \qquad \theta_{\mathrm{cold}}:\ \alpha_{\mathrm{eq}}(\theta_{\mathrm{cold}}) = 0{,}02,
+    \qquad \Lambda = \ln\frac{\theta_{\mathrm{hot}}}{\theta_{\mathrm{cold}}},
+    \label{eq:bg-window}
+\end{equation}
+con el valor $0{,}01$ de Johnson como comprobación de $\theta_{\mathrm{cold}}$. Como $\alpha_{\mathrm{eq}}$ es creciente en $\theta$ (lo es la expresión \eqref{eq:bg-acceptance} y lo debe ser su medición), ambas temperaturas están bien definidas, y $\Lambda$ cuenta el número de veces que la temperatura se divide por $\mathrm{e}$ a lo largo de la ventana, esto es, las constantes de tiempo de enfriamiento. La fórmula \eqref{eq:bg-acceptance} sugiere, como orden de magnitud previo, $\theta_{\mathrm{hot}} \approx 1{,}3$ y $\theta_{\mathrm{cold}} \approx 0{,}04$; los valores empleados son los medidos.
+
+\paragraph{Congelamiento.} De $\alpha_i = \me{-a_i/T}$ se sigue que el signo de $s_i$ cambia, en equilibrio, una vez cada $\me{a_i/T}$ barridas. El elemento mayor tarda $\me{a_{\max}/T} \simeq \me{2/\theta}$ barridas, tiempo exponencial en $1/\theta$: con un presupuesto de $S$ barridas, los números mayores quedan fijos si $\theta \lesssim 2/\ln S$. Este es el mecanismo dinámico que acota por abajo la meseta de la subsección anterior: la ganancia de $1/T$ por muestra es polinomial en $\theta$, mientras que la pérdida de movilidad es exponencial en $1/\theta$.
+
+Cabe señalar, por último, que utilizar la aceptación como criterio de ajuste de un algoritmo de Metropolis tiene precedente clásico: \textcite{roberts1997} obtienen una aceptación asintóticamente óptima de $0{,}234$ para caminatas aleatorias en dimensión alta. Ese resultado no es aplicable directamente aquí, por tratarse de movimientos discretos de un solo signo, y se cita únicamente como precedente del criterio.
+
+\subsection{Evaluación con presupuesto finito}\label{sec:bg-finite-time}
+
+El presupuesto de cómputo de un método estocástico se mide en barridas: una barrida es una sucesión de $N$ intentos de inversión de signo, y $S = 10^k N$ designa el presupuesto total. Con un presupuesto finito, un algoritmo estocástico que se detiene al hallar una partición perfecta es un algoritmo de Las Vegas: su resultado, cuando lo hay, es correcto, pero el tiempo de ejecución $\tau$, el número de barridas hasta la primera partición perfecta (con $\tau = \infty$ si no se alcanza), es una variable aleatoria. Para una instancia $\vec{a}$ se define la distribución de tiempos de ejecución (\emph{run-time distribution}, RTD) como $\mathrm{RTD}_{\vec{a}}(t) = \Pr(\tau \leq t \mid \vec{a})$, y la probabilidad de éxito con presupuesto $t$ sobre las instancias aleatorias de la definición~\ref{def:ensemble} como
+\[
+    P_{\mathrm{sat}}(t) = \mathbb{E}_{\vec{a}}\bigl[\mathrm{RTD}_{\vec{a}}(t)\bigr].
+\]
+\textcite{hoos1998} proponen evaluar estos algoritmos mediante su RTD y distinguen las clases de algoritmos de Las Vegas según su comportamiento cuando $t \to \infty$; cuando el tiempo disponible está acotado por $t_{\max}$, el criterio de evaluación adecuado es $\Pr(\tau \leq t_{\max})$, que es $P_{\mathrm{sat}}(t_{\max})$ sobre las instancias aleatorias.
+
+El techo de $P_{\mathrm{sat}}$ es la probabilidad $P_{\mathrm{exist}}(N,b)$ de que la instancia tenga alguna partición perfecta, que un algoritmo completo como CKK, sin límite de tiempo, decide exactamente (teorema~\ref{thm:ckk-tree}).
+
+\begin{theorem}[Convergencia al techo de existencia]\label{thm:convergence}
+Sea $\vec{a}$ una instancia de $N \geq 2$ enteros con al menos una partición perfecta, y supóngase que todas las temperaturas empleadas cumplen $T_n \geq T_{\min} > 0$, como ocurre con la búsqueda de Metropolis y con el recocido simulado de ventana $[\theta_{\mathrm{hot}}, \theta_{\mathrm{cold}}]$ con $\theta_{\mathrm{cold}} > 0$. Entonces $\Pr(\tau > m) \leq (1 - \delta)^m$ para todo entero $m \geq 0$, con $\delta > 0$ dado por \eqref{eq:bg-hitting}. En consecuencia, $\mathrm{RTD}_{\vec{a}}(t) \to 1$ cuando $t \to \infty$, y
+\[
+    P_{\mathrm{sat}}(t) \longrightarrow P_{\mathrm{exist}} \qquad (t \to \infty),
+\]
+de forma no decreciente para la búsqueda de Metropolis.
+\end{theorem}
+
+\begin{demostracion}
+Sea $\vec{s}^{\ast}$ una configuración perfecta. Un tiempo de primera visita a una configuración perfecta cualquiera no excede el de $\vec{s}^{\ast}$, y $m$ barridas son $mN$ intentos, de modo que el teorema~\ref{thm:ergodic}(b) da la cota para $\Pr(\tau > m)$, válida también para el recocido con cualquier presupuesto, pues todas sus temperaturas son al menos $\theta_{\mathrm{cold}}\langle a\rangle$. Luego $\mathrm{RTD}_{\vec{a}}(t) \geq 1 - (1 - \delta_{\vec{a}})^{\lfloor t\rfloor} \to 1$. Para las instancias sin partición perfecta $\mathrm{RTD}_{\vec{a}} \equiv 0$. Como $0 \leq \mathrm{RTD}_{\vec{a}} \leq \mathbf{1}[\vec{a}\text{ tiene partición perfecta}]$, el teorema de convergencia dominada permite pasar el límite dentro de la esperanza y da $P_{\mathrm{sat}}(t) \to P_{\mathrm{exist}}$. A temperatura constante, la RTD es no decreciente en $t$ por ser una distribución acumulada, y también lo es su promedio.
+\end{demostracion}
+
+Para cada $N$, los valores de $b$ son enteros, de modo que el conjunto de puntos $(N,b)$ de interés es finito y la convergencia anterior es uniforme sobre ellos. Si se define el umbral $\kappa_c^{\mathrm{M}}(N,t)$ de la búsqueda de Metropolis como el valor de $\kappa = b/N$ en el que $P_{\mathrm{sat}}(t)$ cruza un nivel dado (típicamente $1/2$), obtenido por interpolación entre valores enteros de $b$, y $\kappa_c^{\mathrm{CKK}}(N)$ como el de $P_{\mathrm{exist}}$, la convergencia sobre un conjunto finito de puntos implica $\kappa_c^{\mathrm{M}}(N,t) \to \kappa_c^{\mathrm{CKK}}(N)$ cuando $t \to \infty$, salvo coincidencia exacta con el nivel. La conclusión conceptual es que la diferencia entre los umbrales de Metropolis y de CKK a presupuesto finito es un efecto de \emph{tiempo finito} y no una transición distinta; lo que se mide es cómo se cierra esa brecha con $t$ y con $N$. Este teorema no indica a qué velocidad.
+
+\paragraph{Métricas.} Los experimentos emplean las siguientes magnitudes.
+\begin{itemize}
+    \item La \emph{eficiencia} $\eta = P_{\mathrm{sat}}/P_{\mathrm{exist}}$ y el \emph{éxito condicional} $P_{\mathrm{cond}} = \Pr(\text{éxito} \mid \text{existe partición perfecta})$. Como un éxito implica la existencia, $P_{\mathrm{sat}} = P_{\mathrm{cond}}\,P_{\mathrm{exist}}$, y ambas coinciden en la población; difieren solo en el estimador: $\eta$ emplea el $P_{\mathrm{exist}}$ de una campaña de CKK, y $P_{\mathrm{cond}}$ une instancia a instancia las ejecuciones con la salida de CKK mediante la semilla.
+    \item El \emph{costo por éxito}, la suma de las barridas de todas las réplicas dividida por el número de éxitos. No es la media de las barridas de los éxitos, que está sesgada a la baja por el tope: solo observa a los que terminan antes de $S$. Su significado es operativo.
+\end{itemize}
+
+\begin{theorem}[Costo por éxito]\label{thm:cost}
+Sea $\tau$ el tiempo de ejecución de una instancia fija y $p = \Pr(\tau \leq S) > 0$. Si se reinicia la búsqueda con una semilla independiente cada $S$ barridas hasta el primer éxito, el costo total esperado es $\mathbb{E}[\min\{\tau, S\}]/p$.
+\end{theorem}
+
+\begin{demostracion}
+Sea $G$ el índice de la primera ejecución con éxito: es geométrica de parámetro $p$, con $\mathbb{E}[G] = 1/p$, y es un tiempo de parada respecto de la sucesión de ejecuciones independientes. El costo de la ejecución $j$ es $\min\{\tau_j, S\}$, de media $\mathbb{E}[\min\{\tau, S\}]$. La identidad de Wald da $\mathbb{E}\bigl[\sum_{j \leq G}\min\{\tau_j, S\}\bigr] = \mathbb{E}[G]\,\mathbb{E}[\min\{\tau, S\}]$.
+\end{demostracion}
+
+El cociente de barridas totales y éxitos es el estimador natural de esta cantidad, y no está sesgado por el tope porque el numerador incluye las ejecuciones fallidas. Para $S \to \infty$ tiende a $\mathbb{E}[\tau]$.
+
+\paragraph{Propiedad de prefijo.} A temperatura constante, la trayectoria de una réplica no depende del presupuesto: depende de la configuración inicial y de los números aleatorios consumidos, y los $n$ primeros pasos dependen solo de los $n$ primeros números. El suceso $\{\tau \leq t\}$ queda determinado por los $tN$ primeros intentos, de modo que la ejecución con tope $S_1$ es el prefijo de la de tope $S_2 > S_1$ con la misma semilla. Una sola ejecución con tope $S$ permite reconstruir $P_{\mathrm{sat}}(t)$ para todo $t \leq S$ contando las réplicas con $\tau \leq t$. Esto no vale para el recocido con ventana: sus temperaturas dependen del presupuesto a través del número de temperaturas $K$ (véase la subsección~\ref{sec:bg-sa-schedule}), de modo que las trayectorias con distintos $S$ siguen calendarios distintos desde el primer intento y no son prefijos unas de otras; cada presupuesto exige ejecutar de nuevo.
+
+\paragraph{Presupuesto igualado en tiempo.} Para comparar métodos de naturaleza distinta, la medida natural es el tiempo de cómputo, criterio que \textcite{johnson1991} ya aplicaron al comparar el recocido simulado con múltiples ejecuciones de optimización local. Dado el tiempo medio $\bar{t}_{\mathrm{CKK}}(N,b)$ de CKK y la velocidad $v$ de barridas por segundo, medida en la misma máquina, el presupuesto igualado es $S_{\mathrm{eq}} = \lfloor v\,\bar{t}_{\mathrm{CKK}}\rfloor$.
+
+\paragraph{Dependencia del escalado temporal.} La evaluación de un algoritmo estocástico requiere precisar el presupuesto de tiempo con que se ejecuta, porque este condiciona el resultado. \textcite{angelini2026} demuestran, para el recocido simulado aplicado a la satisfacibilidad aleatoria, que si el tiempo total escala como $t = A N^z$, las curvas de la probabilidad de éxito frente al parámetro de control correspondientes a distintos tamaños se cruzan en un punto que define el umbral algorítmico de ese régimen, y que el umbral aumenta al pasar del tiempo lineal al cuadrático y al cúbico, sin mejorar más allá. En el régimen de tiempo lineal, con un número fijo de barridas, no se observan cruces y las estimaciones del umbral exigen extrapolaciones inciertas, de modo que resultan preferibles los regímenes superlineales. Cuando los cruces entre tamaños $N$ y $2N$ dependen del tamaño, el umbral se extrapola mediante $\alpha_{\mathrm{cruce}}(N, 2N) = \alpha - c N^{-\omega}$. Este marco se formuló para otros problemas, pero su metodología, basada en el escalado de tamaño finito y en la variación explícita del tiempo de ejecución, es aplicable a la medición de la probabilidad de hallar una partición perfecta en función de $\kappa$ y constituye la referencia metodológica para el análisis de la búsqueda de Metropolis y del recocido simulado en torno a la transición.
+
+\subsection{Recocido simulado: la temperatura como programa}\label{sec:bg-sa-schedule}
+
+El recocido simulado utiliza la cadena anterior con una temperatura que se reduce de forma gradual, de modo que el sistema permanezca próximo al equilibrio mientras la distribución se concentra en los estados de menor energía. Su especificación completa exige definir una temperatura inicial $T_0$, la ley de enfriamiento, el número de intentos de movimiento por temperatura y el criterio de parada. \textcite{kirkpatrick1983} emplean un enfriamiento geométrico $T_{k+1} = r\,T_k$ con razón $r = 0{,}9$ en su ejemplo de partición de circuitos, con un número de intentos por temperatura proporcional al tamaño del problema y con la detención del proceso cuando varias temperaturas consecutivas no producen aceptaciones, y \textcite{johnson1991} adoptan para el problema de partición de números un enfriamiento geométrico con razón $0{,}9$, una temperatura inicial para la cual la probabilidad de aceptar el movimiento cuesta arriba medio es $0{,}5$ y un criterio de parada basado en la tasa de aceptación y en la estabilidad del valor de la solución durante las últimas temperaturas. \textcite{angelini2026}, por su parte, utilizan un enfriamiento lineal de $T_0$ a cero con una barrida por temperatura.
+
+\paragraph{Ventana y calendarios.} En esta tesis, la temperatura recorre exactamente durante el presupuesto una ventana $[\theta_{\mathrm{hot}} \to \theta_{\mathrm{cold}}]$ determinada por la aceptación de equilibrio, con $T_0 = \theta_{\mathrm{hot}}\langle a\rangle$. Se visitan $K = \lceil S/L\rceil$ temperaturas, $k = 0, \ldots, K-1$, con $L$ barridas en cada una, y se consideran dos formas:
+\begin{align}
+    \text{geométrica:} \quad & T_k = T_0\,\rho^{k}, & \rho &= \Bigl(\frac{\theta_{\mathrm{cold}}}{\theta_{\mathrm{hot}}}\Bigr)^{1/(K-1)}, \label{eq:bg-geometric}\\
+    \text{logarítmica:} \quad & T_k = \frac{T_0}{1 + \beta\ln(1+k)}, & \beta &= \frac{\theta_{\mathrm{hot}}/\theta_{\mathrm{cold}} - 1}{\ln K}. \label{eq:bg-log}
+\end{align}
+En ambas, $T_0 = \theta_{\mathrm{hot}}\langle a\rangle$ y la última temperatura es $\theta_{\mathrm{cold}}\langle a\rangle$: para la geométrica, $T_{K-1} = T_0\rho^{K-1} = T_0\,\theta_{\mathrm{cold}}/\theta_{\mathrm{hot}}$; para la logarítmica, $1 + \beta\ln K = \theta_{\mathrm{hot}}/\theta_{\mathrm{cold}}$ y se obtiene lo mismo. Si la ventana se reduce a un punto, $\theta_{\mathrm{cold}} = \theta_{\mathrm{hot}}$, resulta $\rho = 1$ y $\beta = 0$, y ambos calendarios son $T_k \equiv \theta_{\mathrm{hot}}\langle a\rangle$: la búsqueda de Metropolis es el caso límite $\rho = 1$ del recocido. El número $\Lambda$ de \eqref{eq:bg-window} es el enfriamiento total: en el calendario geométrico, la temperatura se divide por $\mathrm{e}$ cada $(K-1)/\Lambda$ temperaturas.
+
+Las dos formas distribuyen el presupuesto de manera muy distinta. Sea $\phi\in(0,1)$ la fracción del presupuesto consumida. En la geométrica, $T = T_0\,(\theta_{\mathrm{cold}}/\theta_{\mathrm{hot}})^{\phi}$: el logaritmo de la temperatura baja linealmente en $\phi$, sea cual sea $K$. En la logarítmica, con $r = \theta_{\mathrm{hot}}/\theta_{\mathrm{cold}}$ y $\phi K \gg 1$, $1 + \beta\ln(1 + \phi K) \simeq r + (r-1)\ln\phi/\ln K$, de modo que
+\[
+    \frac{T(\phi)}{\theta_{\mathrm{cold}}\langle a\rangle} \simeq \Bigl[1 + \frac{r-1}{r}\,\frac{\ln\phi}{\ln K}\Bigr]^{-1}.
+\]
+Para $K$ grande esto vale casi $1$ ya con $\phi = 1/2$ (por ejemplo, con $\ln K = 14$ el cociente es $\simeq 1{,}05$): el calendario logarítmico baja con rapidez al comienzo y emplea casi todo el presupuesto cerca de $\theta_{\mathrm{cold}}$, comportándose como una búsqueda de Metropolis a esa temperatura precedida de un breve enfriamiento.
+
+\paragraph{Estabilización.} Se emplean $L\in\{1, N, N^2\}$ barridas por temperatura, regímenes lineal, cuadrático y cúbico con $A=1$ siguiendo a \textcite{angelini2026}, de modo que el número de intentos por temperatura es $LN = N^z$ con $z = 1,2,3$. Con la ventana y el presupuesto fijos, más estabilización significa menos temperaturas visitadas, $K = \lceil S/L\rceil$, y más tiempo de equilibrio en cada una. En el calendario geométrico, la velocidad media de enfriamiento por barrida es $\Lambda/S$ para todo $L$, pues $K L \simeq S$: la estabilización solo modifica la granularidad de la escalera de temperaturas, no la velocidad global.
+
+\begin{algorithm}[H]
+\caption{Recocido simulado con ventana de temperaturas}\label{alg:sa}
+\KwData{instancia $\vec{a}$, presupuesto $S$ en barridas, barridas por temperatura $L$, ventana $(\theta_{\mathrm{hot}}, \theta_{\mathrm{cold}})$, forma del calendario (geométrica o logarítmica)}
+\KwResult{mejor discrepancia $E^\ast$ hallada y configuración $\vec{s}^\ast$ que la alcanza}
+$K \leftarrow \lceil S/L\rceil$; \quad $T_0 \leftarrow \theta_{\mathrm{hot}}\langle a\rangle$; \quad calcular $\rho$ según \eqref{eq:bg-geometric} o $\beta$ según \eqref{eq:bg-log}\;
+$\vec{s} \leftarrow$ vector de signos aleatorio; \quad $X \leftarrow \sum_j s_j a_j$; \quad $\vec{s}^\ast \leftarrow \vec{s}$; \quad $E^\ast \leftarrow \nnorm{X}$\;
+\For{$k \leftarrow 0$ \KwTo $K - 1$}{
+  $T \leftarrow T_0\rho^{k}$ \textbf{(geométrica)} o $T \leftarrow T_0/(1 + \beta\ln(1+k))$ \textbf{(logarítmica)}\;
+  \For{$l \leftarrow 1$ \KwTo $LN$}{
+    elegir $i \in \{1, \ldots, N\}$ uniformemente; \quad $X' \leftarrow X - 2 s_i a_i$; \quad $\Delta \leftarrow \nnorm{X'} - \nnorm{X}$\;
+    \If{$\Delta \leq 0$ \textbf{o} $u < \me{-\Delta/T}$, con $u$ uniforme en $[0,1)$}{
+      $s_i \leftarrow -s_i$; \quad $X \leftarrow X'$\;
+      \If{$\nnorm{X} < E^\ast$}{$E^\ast \leftarrow \nnorm{X}$; \quad $\vec{s}^\ast \leftarrow \vec{s}$\;}
+      \If{$E^\ast \leq 1$}{\Return{$E^\ast, \vec{s}^\ast$}\;}
+    }
+  }
+}
+\Return{$E^\ast, \vec{s}^\ast$}\;
+\end{algorithm}
+
+\paragraph{Resultado asintótico.} Para un calendario infinito, \textcite{hajek1988} da una condición necesaria y suficiente. Sea $d^\ast$ la mayor profundidad entre los mínimos locales que no son globales, donde la profundidad de un mínimo local $\vec{s}$ es el menor $d > 0$ tal que desde $\vec{s}$ se alcanza una configuración de menor energía pasando solo por configuraciones de energía a lo sumo $E(\vec{s}) + d$. En un espacio finito con vecindad débilmente reversible (la de inversión de un signo es simétrica, y por tanto lo es), el recocido converge en probabilidad al conjunto de los mínimos globales si y solo si $\sum_k \me{-d^\ast/T_k} = \infty$. Para el calendario logarítmico $T_k = T_0/(1+\beta\ln(1+k))$ el término general es $\me{-d^\ast/T_0}\,(1+k)^{-\beta d^\ast/T_0}$, y la serie diverge si y solo si $\beta d^\ast/T_0 \leq 1$, es decir, $T_0/\beta \geq d^\ast$. Es una condición asintótica, para una sucesión infinita y una profundidad que depende de la instancia, y no tiene consecuencias para presupuestos finitos.
+
+\paragraph{El paisaje de energía.} El comportamiento del algoritmo sobre este problema se ve condicionado por el paisaje de energía. Los movimientos elementales modifican la discrepancia en cantidades del orden de $1/N$ o mayores, mientras que la discrepancia óptima es del orden de $\sqrt{N}\,2^{-N}$ (en instancias de reales uniformes en $[0,1)$), de modo que las soluciones razonables son óptimos locales enterrados en valles profundos, y el terreno resulta tan accidentado que configuraciones vecinas difieren enormemente en calidad \parencite{johnson1991}. \textcite{ferreira1998} calculan que el número de mínimos locales de la vecindad $\mathrm{SW}_1$ es del orden de $2^N/N^{3/2}$, con energía típica del orden de $2/N$, y \textcite{mertens2001} muestra que las particiones de coste similar son prácticamente independientes entre sí, lo que es coherente con la equivalencia con un problema de costes aleatorios y con la imposibilidad de que un método guiado por la vecindad supere a la búsqueda aleatoria. Los resultados experimentales de \textcite{johnson1991} son consistentes con este análisis: sobre instancias de reales uniformes con $200$ y $500$ elementos y tiempo de ejecución limitado, el recocido simulado no resultó competitivo con la heurística de Karmarkar--Karp y, a igualdad de tiempo de cómputo, no superó a múltiples ejecuciones de optimización local desde inicios aleatorios. \textcite{ruml1996} mostraron que representaciones alternativas de las particiones mejoran de manera notable a los métodos estocásticos, aunque, según \textcite{korf1998}, la mejora queda por debajo de la lograda por el algoritmo completo. Esta ausencia de estructura explotable motiva la hipótesis H4 de la subsección siguiente: si no hay gradiente que seguir, el enfriamiento no puede aportar ventaja alguna más allá de situar la cadena en la meseta.
+
+\subsection{Hipótesis que guían el diseño experimental}\label{sec:bg-hypotheses}
+
+La teoría anterior no decide por sí sola el comportamiento a presupuesto finito, de modo que se formulan hipótesis contrastables, cada una con la evidencia que la decide. La tabla~\ref{tab:bg-hypotheses} las resume; las abreviaturas C1 a C8 designan las etapas de la campaña experimental descritas en el capítulo~\ref{chapter:design}.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\begin{tabular}{@{}l p{0.38\textwidth} p{0.09\textwidth} p{0.26\textwidth}@{}}
+\toprule
+Id & Hipótesis & Etapa & Evidencia que la decide \\
+\midrule
+H1 & $\alpha_{\mathrm{eq}}(\theta)$ no depende de $N$ ni de $b$; $\langle E\rangle/\langle a\rangle \approx \theta$ en el intervalo de equilibrio & C1 & tabla de $\alpha_{\mathrm{eq}}$ por $N$ y $\theta$; diagnóstico $\langle E\rangle/\langle a\rangle$ \\
+H2 & A presupuesto fijo, $P_{\mathrm{sat}}(\theta)$ presenta una meseta y un colapso a baja temperatura & C3 & curva $\eta(\theta)$ y meseta (prueba de signos agrupada con corrección de Holm) \\
+H3 & $P_{\mathrm{sat}}(t)$ crece con $t$ hacia $P_{\mathrm{exist}}$ y la brecha $\kappa_c^{\mathrm{CKK}} - \kappa_c^{\mathrm{M}}(t)$ se cierra & C4, C4b & familia $\kappa_c(N,t)$; $P_{\mathrm{cond}}(t)$; estimador de Kaplan--Meier \\
+H4 & Enfriar dentro de la meseta no empeora, y enfriar hacia la congelación empeora, el desempeño de la cadena constante & C5, C6 & $\eta$ por ventana; pruebas pareadas contra Metropolis a $\theta_{\mathrm{M}}$ \\
+H5 & Más estabilización por temperatura ($L = N, N^2$) compensa la pérdida de temperaturas visitadas & C5 & $\eta$ por estabilización dentro de cada ventana \\
+H6 & El costo por éxito crece exponencialmente con $N$ a tasas distintas para Metropolis y CKK & C4, C8 & ajuste de $\ln(\text{costo})$ frente a $N$ \\
+\bottomrule
+\end{tabular}
+\caption{Hipótesis, etapa experimental y evidencia que las decide.}
+\label{tab:bg-hypotheses}
+\end{table}
+
+Cada una responde a un argumento de las subsecciones previas. H1 contrasta la predicción \eqref{eq:bg-acceptance} y el teorema~\ref{thm:equilibrium}, incluidos sus límites de validez en $\theta$. H2 es la competencia entre la ganancia $\propto 1/T$ por muestra y la pérdida exponencial de movilidad. H3 se funda en el teorema~\ref{thm:convergence}, que asegura la convergencia pero no su velocidad. H4 se apoya en la ausencia de estructura del paisaje y en que el calendario logarítmico permanece cerca de $\theta_{\mathrm{cold}}$. H5 pregunta si la granularidad del calendario, y no su velocidad global, tiene efecto. H6 se sustenta en que, si las muestras fueran independientes, el número esperado hasta hallar una partición perfecta sería $g_0T/Q \simeq \theta\,2^{b-1}$ cuando $Q \simeq g_0$, esto es, exponencial en $N$ con tasa $\kappa\ln 2$; este argumento heurístico se contrasta con la tasa observada de CKK, que \textcite{gent1996,gent1998} reportan como $2^{0{,}85N}$ en el máximo del coste medio.
