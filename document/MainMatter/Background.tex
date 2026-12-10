@@ -6,7 +6,7 @@ Este capítulo establece los fundamentos formales sobre los que se apoya el rest
 
 \section{Formulación del problema}
 
-Una instancia del problema de partición de números es una secuencia $\vec{a} = (a_1, \ldots, a_N)$ de números positivos, que en este trabajo son enteros salvo que se indique lo contrario. Una partición de la instancia es una división de los índices $\{1, \ldots, N\}$ en dos subconjuntos disjuntos $A$ y $\bar{A}$, y queda determinada de forma equivalente por un vector de signos $\vec{s} \in \{-1,+1\}^N$ con $s_i = +1$ si $i \in A$ y $s_i = -1$ en caso contrario. La calidad de una partición se mide por la diferencia absoluta entre las sumas de ambos subconjuntos.
+Una instancia del problema de partición de números es una secuencia de números positivos $\vec{a} = (a_1, \ldots, a_N)$, enteros salvo que se indique lo contrario. Una partición de la instancia es una división de los índices $\{1, \ldots, N\}$ en dos subconjuntos disjuntos $A$ y $\bar{A}$, y queda determinada de forma equivalente por un vector de signos $\vec{s} \in \{-1,+1\}^N$ con $s_i = +1$ si $i \in A$ y $s_i = -1$ en caso contrario. La calidad de una partición se mide por la diferencia absoluta entre las sumas de ambos subconjuntos.
 
 \begin{definition}[Discrepancia y problemas asociados]\label{def:discrepancy}
 Dada una instancia $\vec{a}$, la discrepancia de la partición $\vec{s}$ es
@@ -311,7 +311,7 @@ El punto crítico que gobierna el comportamiento de un algoritmo concreto no tie
 
 La herramienta para cuantificar estos umbrales es el escalado de tamaño finito, tomado de la mecánica estadística. Alrededor de un punto crítico $\kappa_c$, las curvas de una magnitud como la probabilidad de partición perfecta, obtenidas para distintos tamaños, deben colapsar en una única función universal al representarlas frente a la variable reescalada $\bigl((\kappa - \kappa_c)/\kappa_c\bigr) N^{1/\nu}$, y en $\kappa_c$ todas las curvas se cruzan en un punto fijo. \textcite{gent1996} estiman $\kappa_c$ como el punto de mínima dispersión entre tamaños, y obtienen $\kappa_c = 0{,}96 \pm 0{,}02$ y $\nu = 1 \pm 0{,}3$ para la existencia de particiones perfectas con $N$ entre $6$ y $30$. Para esta magnitud el teorema~\ref{thm:bcp} proporciona la función de escalado exacta, expresada en la variable $\lambda = b - N + \tfrac{1}{2}\log_2 N$, que constituye una referencia sin parámetros libres para contrastar las simulaciones.
 
-\section{La heurística de diferenciación de Karmarkar--Karp}\label{sec:bg-kk}
+\section{La heurística de Karmarkar--Karp}\label{sec:bg-kk}
 
 La heurística de \textcite{karmarkar1982} se basa en la operación de diferenciación, que sustituye dos elementos de la lista por su diferencia y decide con ello que ambos pertenecerán a subconjuntos opuestos, aplazando la decisión de cuál de ellos corresponde a cada lado. El siguiente resultado formaliza esta equivalencia.
 

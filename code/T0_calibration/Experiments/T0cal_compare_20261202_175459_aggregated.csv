@@ -1,0 +1,3 @@
+N,b,kappa,scheme,count,P_sat,stderr_P_sat,mean_MCS_used,mean_best_energy,n_scheme_only,n_ref_only,p_sign_test
+35,30,0.8571428571428571,ref,8,0.0,0.0,3.5e6,44.625,,,
+35,30,0.8571428571428571,const:1.0,8,0.125,0.11692679333668567,3.152314e6,19.875,1,0,1

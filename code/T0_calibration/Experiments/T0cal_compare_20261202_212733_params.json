@@ -1,0 +1,1 @@
+{"points": [[35, 30]], "budget_per_N": 200000, "stage": "compare", "T0_definition": "theta * mean(numbers); theta = 0.25 reproduces sum/(4N)", "schemes": ["ref", "const:0.5", "const:1.0"], "julia": "1.12.6", "schemes_spec": ["ref", "const:0.5", "const:1.0"], "threads": 12, "samples": 24, "seed": 16, "elapsed_seconds": 119.124}

@@ -1,0 +1,366 @@
+--- a/SA4NPP_phase_diagram.jl	2026-12-07 11:33:29.365596202 +0000
++++ b/SA4NPP_phase_diagram.jl	2026-12-07 11:33:29.366928309 +0000
+@@ -77,6 +77,25 @@
+                                 list provided is reused for all remaining N values.
+   kappa_values, by contrast, always stays a single flat list shared across every N.
+ 
++- Metropolis / windowed-SA extension (see GUIDE.md):
++    * `theta_hot` sets T0 = theta_hot * mean(numbers) (dimensionless temperature
++      theta = T / <a>; theta_hot = 0.25 reproduces the legacy heuristic sum/(4N)).
++      `T0` (absolute) is still accepted but cannot be combined with `theta_hot`.
++    * cooling_strategy = "constant" is the pure Metropolis chain at theta = theta_hot
++      (SA with no cooling); it is implemented as the geometric schedule with ratio 1.
++    * `theta_cold` (geometric / logarithmic) defines a cooling WINDOW
++      [theta_hot -> theta_cold] travelled exactly over the run budget: the ratio (geometric)
++      or beta (logarithmic) is derived from the number of temperature stages
++      n_MCS_limit * N / MCS_per_T, so `cooling_factor` is ignored. `regime`/`A` still set
++      the stabilization length MCS_per_T (linear: 1 sweep, quadratic: N, cubic: N^2).
++    * `checkpoint_exponents` (e.g. [2,3,4,5,6,7]) records the best energy after 10^k * N
++      sweeps (NaN if the run ended earlier without success). For constant temperature a run
++      with a smaller cap is an exact prefix of a run with a larger cap, so P_sat(t) for any
++      t <= cap can be rebuilt from `n_MCS_used`; windowed SA depends on its budget and
++      needs one run per budget.
++    * New CSV columns: theta_hot, theta_cold, cooling_factor_used, elapsed_s, scheme,
++      best_E_at_1e{k}N.
++
+ - Multithreading: samples for a given (N, kappa, regime, cooling_strategy) point are
+   embarrassingly parallel. The code uses Threads.@threads with a per-task RNG
+   (MersenneTwister seeded deterministically from the global seed + indices) so
+@@ -347,6 +366,13 @@
+     final_energy::Float64
+     success::Bool
+     seed::Int
++    # --- fields added for the Metropolis / windowed-SA study (see header) ---
++    theta_hot::Union{Float64,Nothing}          # T0 / mean(numbers); nothing for legacy runs
++    theta_cold::Union{Float64,Nothing}         # final theta of the cooling window (nothing: no window)
++    cooling_factor_used::Union{Float64,Nothing} # derived geometric ratio or beta actually used
++    elapsed_s::Float64                         # wall-clock seconds of the run
++    scheme::String                             # human-readable label of the configuration
++    best_E_checkpoints::Vector{Float64}        # best energy at 10^k * N sweeps (NaN: not reached)
+ end
+ 
+ """
+@@ -362,6 +388,78 @@
+ end
+ 
+ """
++    resolve_T0(numbers, N, T0, theta_hot)
++
++Initial temperature of a run. Exactly one of three sources is used:
++    T0         given -> absolute temperature (legacy behaviour)
++    theta_hot  given -> theta_hot * mean(numbers), i.e. the dimensionless temperature
++                        theta = T / <a> (instance-relative, comparable across b and N)
++    neither          -> legacy heuristic sum(numbers)/(4N), equal to theta_hot = 1/4
++"""
++function resolve_T0(numbers::Vector{<:Integer}, N::Int,
++                    T0::Union{Float64,Nothing}, theta_hot::Union{Float64,Nothing})
++    (T0 !== nothing && theta_hot !== nothing) &&
++        error("Pass either T0 (absolute) or theta_hot (relative to mean(numbers)), not both.")
++    T0_used = T0 !== nothing ? T0 :
++              theta_hot !== nothing ? theta_hot * Float64(sum(numbers)) / N :
++              Float64(sum(numbers)) / (4.0 * N)
++    return max(T0_used, eps(Float64))   # guard against degenerate all-zero instances
++end
++
++"""
++    window_schedule_parameter(cooling_strategy, theta_hot, theta_cold, n_stages)
++
++Cooling parameter that makes the schedule travel exactly from theta_hot (stage 0) to
++theta_cold (stage n_stages - 1):
++    geometric   : ratio  r    = (theta_cold / theta_hot)^(1 / (n_stages - 1))
++    logarithmic : beta        = (theta_hot / theta_cold - 1) / ln(n_stages)
++                  (from T(stage) = T0 / (1 + beta * ln(1 + stage)))
++"""
++function window_schedule_parameter(cooling_strategy::String, theta_hot::Float64,
++                                   theta_cold::Float64, n_stages::Int)
++    theta_hot > theta_cold > 0 || error("window requires theta_hot > theta_cold > 0; got $theta_hot, $theta_cold")
++    n_stages >= 2 || error("window requires at least 2 temperature stages; got $n_stages")
++    cooling_strategy == "geometric"   && return (theta_cold / theta_hot)^(1.0 / (n_stages - 1))
++    cooling_strategy == "logarithmic" && return (theta_hot / theta_cold - 1.0) / log(n_stages)
++    error("windows are only defined for \"geometric\" and \"logarithmic\"; got \"$cooling_strategy\"")
++end
++
++"""
++    checkpoint_sweeps(N, exponents)
++
++Sweep counts 10^k * N at which the best energy is recorded (k in `exponents`).
++"""
++checkpoint_sweeps(N::Int, exponents::Vector{Int}) = [10^k * N for k in exponents]
++
++# Record the best energy for every checkpoint already reached; returns the new index.
++@inline function record_checkpoints!(ck_best::Vector{Float64}, ck_sweeps::Vector{Int},
++                                     ck_idx::Int, total_MCS_done::Int, best_energy)
++    while ck_idx <= length(ck_sweeps) && total_MCS_done >= ck_sweeps[ck_idx]
++        ck_best[ck_idx] = Float64(best_energy)
++        ck_idx += 1
++    end
++    return ck_idx
++end
++
++"""
++    scheme_label(cooling_strategy, regime, A, theta_hot, theta_cold)
++
++CSV-safe (no commas) label identifying the configuration; plotters group by it.
++"""
++function scheme_label(cooling_strategy::String, regime::String, A::Float64,
++                      theta_hot::Union{Float64,Nothing}, theta_cold::Union{Float64,Nothing})
++    stab = regime == "linear" ? "L=1" : regime == "quadratic" ? "L=N" : "L=N2"
++    A != 1.0 && (stab = "$(stab)x$(A)")
++    cooling_strategy == "constant" && return "metropolis:theta=$(theta_hot)"
++    if cooling_strategy in ("geometric", "logarithmic") && theta_hot !== nothing
++        shape = cooling_strategy == "geometric" ? "geo" : "log"
++        return theta_cold === nothing ? "sa-$(shape):theta0=$(theta_hot):$(stab)" :
++                                        "sa-$(shape):theta=$(theta_hot)->$(theta_cold):$(stab)"
++    end
++    return "legacy:$(cooling_strategy):$(regime)"
++end
++
++"""
+     simulated_annealing_fixed_budget(numbers, N, regime, A, rng; T0=nothing, use_kk_init=false)
+ 
+ Run SA for exactly n_MCS = round(A * N^z) Monte Carlo Sweeps (z set by `regime`),
+@@ -503,14 +601,23 @@
+     min_T::Float64=1e-20,
+     n_MCS_limit::Int=1_000_000,
+     use_kk_init::Bool=false,
++    theta_hot::Union{Float64,Nothing}=nothing,
++    theta_cold::Union{Float64,Nothing}=nothing,
++    checkpoint_exponents::Vector{Int}=Int[],
+ ) where {T<:Integer}
+ 
+     z = max(0, regime_exponent(regime) - 1)
+     MCS_per_T = max(1, round(Int, A * (N^z)))
+     n_MCS_limit *= N
+ 
+-    T0_used = T0 !== nothing ? T0 : Float64(sum(numbers)) / (4.0 * N)
+-    T0_used = max(T0_used, eps(Float64))  # guard against degenerate all-zero instances
++    T0_used = resolve_T0(numbers, N, T0, theta_hot)
++    if theta_cold !== nothing       # cooling window: derive the ratio from the budget
++        theta_hot === nothing && error("theta_cold requires theta_hot")
++        cooling_factor = window_schedule_parameter("geometric", theta_hot, theta_cold, cld(n_MCS_limit, MCS_per_T))
++    end
++    (0.0 < cooling_factor <= 1.0) || error("geometric cooling_factor must be in (0, 1]; got $cooling_factor (1.0 = constant temperature)")
++    ck_sweeps = checkpoint_sweeps(N, checkpoint_exponents)
++    ck_best = fill(NaN, length(ck_sweeps)); ck_idx = 1
+ 
+     state = use_kk_init ? kk_partition_signs(numbers) : rand(rng, Int8[-1, 1], N)
+     s_sum = signed_sum(state, numbers)
+@@ -543,6 +650,7 @@
+                 end
+             end
+             total_MCS_done += MCS_per_T
++            ck_idx = record_checkpoints!(ck_best, ck_sweeps, ck_idx, total_MCS_done, best_energy)
+ 
+             if best_energy <= SUCCESS_THRESHOLD
+                 success = true
+@@ -556,9 +664,11 @@
+             Temp *= cooling_factor
+         end
+     end
++    success && (ck_best[ck_idx:end] .= Float64(best_energy))   # solved: best stays <= threshold
+ 
+     return (best_energy=Float64(best_energy), final_energy=Float64(current_energy),
+-            success=success, n_MCS=MCS_per_T, n_MCS_used=total_MCS_done, T0_used=T0_used)
++            success=success, n_MCS=MCS_per_T, n_MCS_used=total_MCS_done, T0_used=T0_used,
++            cooling_factor_used=cooling_factor, best_E_checkpoints=ck_best)
+ end
+ 
+ """
+@@ -627,16 +737,23 @@
+     min_T::Float64=1e-20,
+     n_MCS_limit::Int=1_000_000,
+     use_kk_init::Bool=false,
++    theta_hot::Union{Float64,Nothing}=nothing,
++    theta_cold::Union{Float64,Nothing}=nothing,
++    checkpoint_exponents::Vector{Int}=Int[],
+ ) where {T<:Integer}
+ 
+-    cooling_factor > 0 || error("cooling_factor (beta) must be > 0 for cooling_strategy=\"logarithmic\"; got $cooling_factor")
+-
+     z = regime_exponent(regime)-1
+     MCS_per_T = max(1, round(Int, A * (N^z)))
+     n_MCS_limit *= N
+ 
+-    T0_used = T0 !== nothing ? T0 : Float64(sum(numbers)) / (4.0 * N)
+-    T0_used = max(T0_used, eps(Float64))  # guard against degenerate all-zero instances
++    T0_used = resolve_T0(numbers, N, T0, theta_hot)
++    if theta_cold !== nothing       # cooling window: derive beta from the budget
++        theta_hot === nothing && error("theta_cold requires theta_hot")
++        cooling_factor = window_schedule_parameter("logarithmic", theta_hot, theta_cold, cld(n_MCS_limit, MCS_per_T))
++    end
++    cooling_factor > 0 || error("cooling_factor (beta) must be > 0 for cooling_strategy=\"logarithmic\"; got $cooling_factor")
++    ck_sweeps = checkpoint_sweeps(N, checkpoint_exponents)
++    ck_best = fill(NaN, length(ck_sweeps)); ck_idx = 1
+ 
+     state = use_kk_init ? kk_partition_signs(numbers) : rand(rng, Int8[-1, 1], N)
+     s_sum = signed_sum(state, numbers)
+@@ -670,6 +787,7 @@
+                 end
+             end
+             total_MCS_done += MCS_per_T
++            ck_idx = record_checkpoints!(ck_best, ck_sweeps, ck_idx, total_MCS_done, best_energy)
+ 
+             if best_energy <= SUCCESS_THRESHOLD
+                 success = true
+@@ -683,9 +801,11 @@
+             end
+         end
+     end
++    success && (ck_best[ck_idx:end] .= Float64(best_energy))   # solved: best stays <= threshold
+ 
+     return (best_energy=Float64(best_energy), final_energy=Float64(current_energy),
+-            success=success, n_MCS=MCS_per_T, n_MCS_used=total_MCS_done, T0_used=T0_used)
++            success=success, n_MCS=MCS_per_T, n_MCS_used=total_MCS_done, T0_used=T0_used,
++            cooling_factor_used=cooling_factor, best_E_checkpoints=ck_best)
+ end
+ 
+ # ==============================================================================
+@@ -753,6 +873,10 @@
+             "stderr_Uf" => stderr_uf,
+             "mean_final_energy" => mean_final,
+             "std_final_energy" => std_final,
++            "scheme" => runs[1].scheme,
++            "theta_hot" => runs[1].theta_hot,
++            "theta_cold" => runs[1].theta_cold,
++            "mean_elapsed_s" => mean(r.elapsed_s for r in runs),
+         ))
+     end
+     return aggregated
+@@ -781,11 +905,17 @@
+     params_file = joinpath(EXPERIMENTS_FOLDER, "npp_$(timestamp)_params.json")
+ 
+     open(data_file, "w") do io
+-        println(io, "N,b,kappa_requested,kappa_actual,regime,cooling_strategy,A_prefactor,cooling_factor,n_MCS,n_MCS_used,T0,best_energy,final_energy,success,seed")
++        ck_exps = get(parameters, "checkpoint_exponents", Int[])
++        ck_header = join(["best_E_at_1e$(k)N" for k in ck_exps], ",")
++        println(io, "N,b,kappa_requested,kappa_actual,regime,cooling_strategy,A_prefactor,cooling_factor,n_MCS,n_MCS_used,T0,best_energy,final_energy,success,seed,theta_hot,theta_cold,cooling_factor_used,elapsed_s,scheme" * (isempty(ck_exps) ? "" : "," * ck_header))
++        opt(x) = x === nothing ? "" : x
+         for r in results
+             kreq = r.kappa_requested === nothing ? "" : @sprintf("%.6f", r.kappa_requested)
++            # NOTE: cooling_factor keeps the legacy %.6f format; use cooling_factor_used (full
++            # precision) when the exact ratio/beta matters (e.g. alpha = 1 - 1e-9).
+             cfac = r.cooling_factor === nothing ? "" : @sprintf("%.6f", r.cooling_factor)
+-            println(io, "$(r.N),$(r.b),$kreq,$(r.kappa_actual),$(r.regime),$(r.cooling_strategy),$(r.A_prefactor),$cfac,$(r.n_MCS),$(r.n_MCS_used),$(r.T0),$(r.best_energy),$(r.final_energy),$(r.success),$(r.seed)")
++            ck = isempty(ck_exps) ? "" : "," * join(r.best_E_checkpoints, ",")
++            println(io, "$(r.N),$(r.b),$kreq,$(r.kappa_actual),$(r.regime),$(r.cooling_strategy),$(r.A_prefactor),$cfac,$(r.n_MCS),$(r.n_MCS_used),$(r.T0),$(r.best_energy),$(r.final_energy),$(r.success),$(r.seed),$(opt(r.theta_hot)),$(opt(r.theta_cold)),$(opt(r.cooling_factor_used)),$(r.elapsed_s),$(r.scheme)$ck")
+         end
+     end
+ 
+@@ -795,10 +925,11 @@
+         # aggregated CSV actually carries the search-cost metric (MCS performed per
+         # (N, kappa) point) alongside P_sat/U_f, mirroring Exhaustive_NPP.jl's
+         # mean_nodes_visited column for CKK.
+-        println(io, "N,regime,cooling_strategy,kappa_actual,b,A_prefactor,cooling_factor,n_MCS,mean_MCS_used,std_MCS_used,count,P_sat,mean_Uf,std_Uf,stderr_Uf,mean_final_energy,std_final_energy")
++        println(io, "N,regime,cooling_strategy,kappa_actual,b,A_prefactor,cooling_factor,n_MCS,mean_MCS_used,std_MCS_used,count,P_sat,mean_Uf,std_Uf,stderr_Uf,mean_final_energy,std_final_energy,scheme,theta_hot,theta_cold,mean_elapsed_s")
++        optv(x) = x === nothing ? "" : x
+         for a in aggregated
+             cfac = a["cooling_factor"] === nothing ? "" : a["cooling_factor"]
+-            println(io, "$(a["N"]),$(a["regime"]),$(a["cooling_strategy"]),$(a["kappa_actual"]),$(a["b"]),$(a["A_prefactor"]),$cfac,$(a["n_MCS"]),$(a["mean_MCS_used"]),$(a["std_MCS_used"]),$(a["count"]),$(a["P_sat"]),$(a["mean_Uf"]),$(a["std_Uf"]),$(a["stderr_Uf"]),$(a["mean_final_energy"]),$(a["std_final_energy"])")
++            println(io, "$(a["N"]),$(a["regime"]),$(a["cooling_strategy"]),$(a["kappa_actual"]),$(a["b"]),$(a["A_prefactor"]),$cfac,$(a["n_MCS"]),$(a["mean_MCS_used"]),$(a["std_MCS_used"]),$(a["count"]),$(a["P_sat"]),$(a["mean_Uf"]),$(a["std_Uf"]),$(a["stderr_Uf"]),$(a["mean_final_energy"]),$(a["std_final_energy"]),$(a["scheme"]),$(optv(a["theta_hot"])),$(optv(a["theta_cold"])),$(a["mean_elapsed_s"])")
+         end
+     end
+ 
+@@ -902,6 +1033,15 @@
+                                               `kk_partition_signs`), recorded in
+                                               params.json
+ 
++    theta_hot::Union{Float64,Nothing}      - T0 = theta_hot * mean(numbers) per instance
++                                              (mutually exclusive with T0; required by
++                                              cooling_strategy="constant")
++    theta_cold::Union{Float64,Nothing}     - geometric/logarithmic only: end of the cooling
++                                              window; derives the cooling parameter from the
++                                              budget (cooling_factor is then ignored)
++    checkpoint_exponents::Vector{Int}      - record best energy after 10^k * N sweeps for k
++                                              in this list (default: none)
++
+ Returns:
+     (all_results::Vector{SAResult}, aggregated::Vector{Dict}, data_file, agg_file, params_file)
+ """
+@@ -919,12 +1059,22 @@
+     min_T::Float64=1e-20,
+     n_MCS_limit::Int=1_000_000,
+     use_kk_init::Bool=false,
++    theta_hot::Union{Float64,Nothing}=nothing,
++    theta_cold::Union{Float64,Nothing}=nothing,
++    checkpoint_exponents::Vector{Int}=Int[],
+ )
+     if kappa_values === nothing && b_values === nothing
+         error("Must supply either kappa_values or b_values.")
+     end
+-    cooling_strategy in ("fixed", "geometric", "logarithmic") ||
+-        error("cooling_strategy must be one of \"fixed\", \"geometric\", \"logarithmic\"; got \"$cooling_strategy\"")
++    cooling_strategy in ("fixed", "geometric", "logarithmic", "constant") ||
++        error("cooling_strategy must be one of \"fixed\", \"geometric\", \"logarithmic\", \"constant\"; got \"$cooling_strategy\"")
++    cooling_strategy == "constant" && theta_hot === nothing &&
++        error("cooling_strategy=\"constant\" (Metropolis) requires theta_hot")
++    cooling_strategy == "constant" && theta_cold !== nothing &&
++        error("cooling_strategy=\"constant\" cannot have a cooling window (theta_cold)")
++    cooling_strategy == "fixed" && (theta_hot !== nothing || theta_cold !== nothing) &&
++        error("theta_hot/theta_cold are not supported by cooling_strategy=\"fixed\"")
++    scheme = scheme_label(cooling_strategy, regime, A, theta_hot, theta_cold)
+     using_kappa = kappa_values !== nothing
+ 
+     # Precompute the scan values for each N up front
+@@ -942,13 +1092,19 @@
+         "regime" => regime,
+         "cooling_strategy" => cooling_strategy,
+         "A_prefactor" => A,
+-        "cooling_factor" => cooling_strategy in ("geometric", "logarithmic") ? cooling_factor : nothing,
++        "cooling_factor" => cooling_strategy == "constant" ? 1.0 :
++                             (cooling_strategy in ("geometric", "logarithmic") && theta_cold === nothing) ? cooling_factor : nothing,
+         "min_T" => cooling_strategy == "fixed" ? nothing : min_T,
+         "n_MCS_limit" => cooling_strategy == "fixed" ? nothing : n_MCS_limit,
+         "samples" => samples,
+-        "T0" => T0 === nothing ? "heuristic (sum(numbers)/(4N))" : T0,
++        "T0" => T0 !== nothing ? T0 : theta_hot !== nothing ? "theta_hot * mean(numbers), theta_hot=$(theta_hot)" :
++                "heuristic (sum(numbers)/(4N))",
+         "seed" => seed,
+         "use_kk_init" => use_kk_init,
++        "theta_hot" => theta_hot,
++        "theta_cold" => theta_cold,
++        "scheme" => scheme,
++        "checkpoint_exponents" => checkpoint_exponents,
+     )
+ 
+     println("\n" * "="^80)
+@@ -980,23 +1136,36 @@
+                 rng = MersenneTwister(run_seed)
+ 
+                 numbers = generate_instance(N, b_used, rng)
+-                res = if cooling_strategy == "geometric"
++                t_run = time_ns()
++                res = if cooling_strategy == "constant"            # pure Metropolis chain
++                    simulated_annealing_geometric(numbers, N, regime, A, rng;
++                        T0=T0, cooling_factor=1.0, min_T=min_T, n_MCS_limit=n_MCS_limit,
++                        use_kk_init=use_kk_init, theta_hot=theta_hot,
++                        checkpoint_exponents=checkpoint_exponents)
++                elseif cooling_strategy == "geometric"
+                     simulated_annealing_geometric(numbers, N, regime, A, rng;
+                         T0=T0, cooling_factor=cooling_factor, min_T=min_T, n_MCS_limit=n_MCS_limit,
+-                        use_kk_init=use_kk_init)
++                        use_kk_init=use_kk_init, theta_hot=theta_hot, theta_cold=theta_cold,
++                        checkpoint_exponents=checkpoint_exponents)
+                 elseif cooling_strategy == "logarithmic"
+                     simulated_annealing_logarithmic(numbers, N, regime, A, rng;
+                         T0=T0, cooling_factor=cooling_factor, min_T=min_T, n_MCS_limit=n_MCS_limit,
+-                        use_kk_init=use_kk_init)
++                        use_kk_init=use_kk_init, theta_hot=theta_hot, theta_cold=theta_cold,
++                        checkpoint_exponents=checkpoint_exponents)
+                 else
+                     simulated_annealing_fixed_budget(numbers, N, regime, A, rng; T0=T0, use_kk_init=use_kk_init)
+                 end
++                elapsed_s = (time_ns() - t_run) / 1e9
+ 
+-                run_cooling_factor = cooling_strategy in ("geometric", "logarithmic") ? cooling_factor : nothing
++                run_cooling_factor = cooling_strategy == "constant" ? 1.0 :
++                                     (cooling_strategy in ("geometric", "logarithmic") && theta_cold === nothing) ? cooling_factor : nothing
++                cf_used = hasproperty(res, :cooling_factor_used) ? res.cooling_factor_used : nothing
++                ck_best = hasproperty(res, :best_E_checkpoints) ? res.best_E_checkpoints : Float64[]
+                 all_results[base_idx + s] = SAResult(
+                     N, b_used, kappa_requested, kappa_actual, regime, cooling_strategy,
+                     A, run_cooling_factor, res.n_MCS, res.n_MCS_used, res.T0_used,
+                     res.best_energy, res.final_energy, res.success, run_seed,
++                    theta_hot, theta_cold, cf_used, elapsed_s, scheme, ck_best,
+                 )
+             end
+             idx_counter += samples
