@@ -14,7 +14,7 @@ Guía de trabajo para el equipo. Cubre, en este orden: (0) decisiones y mapa de 
 2. **Dos etapas de experimentación para cada método**: *selección* con presupuesto bajo, y *campaña final* con la configuración seleccionada y presupuesto alto. Ambas etapas parten de cero: **no se usa ningún resultado de los experimentos preliminares** (θ = ¼, θ = 1, ventanas ya probadas) para elegir parámetros. Los resultados preliminares solo sirven como referencia de costos de cómputo (véase 0.4).
 3. **Estudio de convergencia con el número de iteraciones.** Para Metropolis se obtiene sin repetir ejecuciones (propiedad de prefijo, ver 0.2); para el recocido con ventana se repite la ejecución para cada presupuesto, porque el calendario depende del presupuesto.
 4. **Se extiende el código existente, no se reescribe.** `SA4NPP_phase_diagram.jl` conserva su estructura, funciones, formato de resultados y estilo; el parche es compatible hacia atrás (verificado bit a bit).
-5. **Selección sin sesgo.** La selección usa una semilla distinta (`seed=7`) de la campaña final (`seed=16`), de modo que la configuración elegida no se evalúa sobre las mismas instancias que la eligieron.
+5. **Selección sin sesgo.** La selección usa una semilla distinta (`seed=106`) de la campaña final (`seed=16`), de modo que la configuración elegida no se evalúa sobre las mismas instancias que la eligieron.
 6. **Los puntos de evaluación se eligen con CKK**, no con los métodos probados: para cada N se toman los valores de b en que CKK tiene probabilidad de éxito ≈ 0,9 / 0,7 / 0,5. Así no se ajustan los puntos al algoritmo en prueba y se evitan puntos saturados (techo) o vacíos.
 7. **Reglas de selección preregistradas** (secciones 3.4 y 3.6): se fijan antes de ver los datos y se aplican con los programas de `GUIDE_assets/`.
 
@@ -240,7 +240,7 @@ Fichas para `REFERENCES.md` (formato de las existentes: línea esencial, ideas p
 1. **Se extiende, no se reinicia.** Estructura, nombres, formato de `data/aggregated/params` y esquema de ejecución (`run_phase_diagram_sweep(...)` desde el `main`) se conservan. Los plotters existentes siguen leyendo los CSV nuevos porque las columnas añadidas van **al final**.
 2. **Todo cambio es compatible hacia atrás y se verifica**: `check_patch.jl` compara 375 réplicas de llamadas antiguas (geométrico y logarítmico; lineal, cuadrático y cúbico) con la versión original y exige resultados idénticos.
 3. **Una configuración = una llamada** a `run_phase_diagram_sweep`; cada llamada produce un juego de archivos con marca temporal. Las configuraciones se distinguen por la columna `scheme` (etiqueta legible, sin comas) y por `theta_hot`, `theta_cold`, `regime`, `cooling_strategy`.
-4. **La semilla es la clave de emparejamiento** entre algoritmos y esquemas (`seed + hash((N,b,s)) % 10⁹`). Nunca se cambia el esquema de semillas; para la etapa de selección solo cambia la semilla maestra (`seed=7` en vez de `16`).
+4. **La semilla es la clave de emparejamiento** entre algoritmos y esquemas (`seed + hash((N,b,s)) % 10⁹`). Nunca se cambia el esquema de semillas; para la etapa de selección solo cambia la semilla maestra (`seed=106` en vez de `16`).
 
 ### 2.2 Parche a `SA4NPP_phase_diagram.jl`
 
@@ -359,7 +359,7 @@ Los demás *drivers* (Metropolis, campañas finales, convergencia) son llamadas 
 
 ## 3. Frente C — Experimentos (protocolo en orden)
 
-**Convenciones comunes.** Todas las llamadas Julia se escriben en el `main` de `SA4NPP_phase_diagram.jl` (o `Exhaustive_NPP.jl`), igual que los ejemplos ya existentes, y se lanzan con `julia -t auto SA4NPP_phase_diagram.jl`. Semillas: **`seed=7` en todas las etapas de selección** (C1–C3, C5) y **`seed=16` en la campaña final** (C4, C6, C7) y en el CKK ya ejecutado. Anotar en un registro (`experiments_log.md`) cada marca temporal con su experimento, comando y fecha.
+**Convenciones comunes.** Todas las llamadas Julia se escriben en el `main` de `SA4NPP_phase_diagram.jl` (o `Exhaustive_NPP.jl`), igual que los ejemplos ya existentes, y se lanzan con `julia -t auto SA4NPP_phase_diagram.jl`. Semillas: **`seed=106` en todas las etapas de selección** (C1–C3, C5) y **`seed=16` en la campaña final** (C4, C6, C7) y en el CKK ya ejecutado. Anotar en un registro (`experiments_log.md`) cada marca temporal con su experimento, comando y fecha.
 
 | Presupuesto | `n_MCS_limit` (por elemento) | Barridas totales | Uso |
 |---|---|---|---|
@@ -402,7 +402,7 @@ julia benchmark_speed.jl 26,28,30,32,33 3 200000000
 - **Comando**:
 ```bash
 julia -t auto T0_calibration/T0_calibration_SA4NPP.jl acceptance --N=20,25,30,35 --b-offsets=3,2,1 \
-      --ninst=40 --sweeps=20000 --seed=7 --theta-grid=1/64,1/32,1/16,1/8,1/4,1/2,1,2,4,8,16
+      --ninst=40 --sweeps=20000 --seed=106 --theta-grid=1/64,1/32,1/16,1/8,1/4,1/2,1,2,4,8,16
 ```
 - **Salida**: `T0cal_acceptance_<marca>_{data,aggregated}.csv` y `_params.json` con `theta_acc_0.5`, `theta_acc_0.02`, `theta_acc_0.01` por N y sus medianas. Coste: minutos.
 - **Qué registrar**: tabla `α_eq(θ)` por `N` (media sobre b e instancias, `std/√ninst` como incertidumbre) y `⟨E⟩/⟨a⟩`; `θ_hot`, `θ_cold(0,02)`, `θ_cold(0,01)`, `Λ = ln(θ_hot/θ_cold)`.
@@ -430,7 +430,7 @@ Imprime `N_values` y `b_values` listos para pegar. Luego:
 ```julia
 # main de Exhaustive_NPP.jl  (b_values = salida de select_points_from_ckk.py)
 run_phase_diagram_sweep([26, 30, 35], nothing; b_values=[[b26a, b26b, b26c], [b30a, b30b, b30c], [b35a, b35b, b35c]],
-                        samples=100, seed=7, max_nodes=100_000_000_000, algorithm=:ckk)
+                        samples=100, seed=106, max_nodes=100_000_000_000, algorithm=:ckk)
 ```
 Coste: < 1 h. Anotar los `b` elegidos: son los **puntos informativos** de C3, C4b, C5 y C6b.
 
@@ -443,7 +443,7 @@ Coste: < 1 h. Anotar los `b` elegidos: son los **puntos informativos** de C3, C4
 N_values = [26, 30, 35]
 b_values = [[b26a, b26b, b26c], [b30a, b30b, b30c], [b35a, b35b, b35c]]   # de C2b
 for theta in [1/32, 1/16, 1/8, 1/4, 1/2, 1.0, 2.0, 4.0, 8.0]
-    run_phase_diagram_sweep(N_values, nothing, "linear"; b_values=b_values, A=1.0, samples=100, seed=7,
+    run_phase_diagram_sweep(N_values, nothing, "linear"; b_values=b_values, A=1.0, samples=100, seed=106,
         cooling_strategy="constant", theta_hot=theta, n_MCS_limit=1_000_000, min_T=1e-12,
         checkpoint_exponents=[1, 2, 3, 4, 5, 6])
     sleep(1.1)       # evitar colisión de marcas temporales
@@ -945,7 +945,7 @@ julia benchmark_speed.jl 26,28,30,32,33 3 200000000
 
 # --- C1: aceptación -----------------------------------------------------------------------------
 julia -t auto T0_calibration/T0_calibration_SA4NPP.jl acceptance --N=20,25,30,35 --b-offsets=3,2,1 \
-      --ninst=40 --sweeps=20000 --seed=7 --theta-grid=1/64,1/32,1/16,1/8,1/4,1/2,1,2,4,8,16
+      --ninst=40 --sweeps=20000 --seed=106 --theta-grid=1/64,1/32,1/16,1/8,1/4,1/2,1,2,4,8,16
 
 # --- C2: puntos y CKK de referencia ---------------------------------------------------------------
 python select_points_from_ckk.py 20261015_110357 --sizes 26 30 35 --targets 0.9 0.7 0.5

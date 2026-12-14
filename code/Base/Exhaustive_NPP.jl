@@ -672,16 +672,16 @@ end
 
 if abspath(PROGRAM_FILE) == @__FILE__
 
-    samples = 1000
-    max_nodes = 100_000_000_000   # safety cap; raise for deeper "hard-phase" exploration
+    # samples = 1000
+    # max_nodes = 100_000_000_000   # safety cap; raise for deeper "hard-phase" exploration
 
-    N_values = collect(10:1:35)
-    b_values = Vector{Vector{Int64}}()
+    # N_values = collect(10:1:35)
+    # b_values = Vector{Vector{Int64}}()
 
-    for N in N_values
-        b_list = collect(floor(Int, N*0.2):1:ceil(Int, N*0.6))
-        push!(b_values, b_list)
-    end
+    # for N in N_values
+    #     b_list = collect(floor(Int, N*0.2):1:ceil(Int, N*0.6))
+    #     push!(b_values, b_list)
+    # end
 
     # Exact CKK run (default algorithm=:ckk) -- regime="exhaustive" in the output CSVs.
     # results, aggregated, df, af, pf = run_phase_diagram_sweep(
@@ -693,8 +693,14 @@ if abspath(PROGRAM_FILE) == @__FILE__
     # Fast O(N log N) baseline for comparing against CKK (exact) and SA (stochastic)
     # on identical instances/seeds.
     #
-    results_kk, aggregated_kk, df_kk, af_kk, pf_kk = run_phase_diagram_sweep(
-        N_values, nothing;
-        samples=samples, seed=16, b_values=b_values, algorithm=:kk,
-    )
+    # results_kk, aggregated_kk, df_kk, af_kk, pf_kk = run_phase_diagram_sweep(
+    #     N_values, nothing;
+    #     samples=samples, seed=16, b_values=b_values, algorithm=:kk,
+    # )
+
+    # C2a — CKK reference campaign, 200 replicas, all N, seed=16
+    N_values = collect(10:35)
+    b_values = [collect((N - 5):(N - 1)) for N in N_values]
+    run_phase_diagram_sweep(N_values, nothing; b_values=b_values, samples=200, seed=16,
+                            max_nodes=100_000_000_000, algorithm=:ckk)
 end

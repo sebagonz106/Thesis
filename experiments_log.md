@@ -1,0 +1,45 @@
+# experiments_log.md
+
+Registro de experimentos de la etapa C0 (verificaciones y preparación, Guide §3).
+Convención: una fila por experimento; `Marca` es la marca temporal (`yyyymmdd_HHMMSS`) de los archivos de salida en `code/Base/Experiments/`.
+Los plotters y scripts de análisis trabajan por marca temporal, por lo que varias campañas pueden coexistir en `Experiments/` sin mezclarse.
+
+| Marca | Experimento | Comando | Fecha | Julia versión |
+|-------|-------------|---------|-------|---------------|
+| 20261214_002538 | C0.2 barrida mínima de humo (seed=16) | `julia -t auto code/Base/c0_smoke.jl` → `run_phase_diagram_sweep([24,28], nothing, "linear"; b_values=[[21,22],[25,26]], A=1.0, samples=20, seed=16, cooling_strategy="constant", theta_hot=1.0, n_MCS_limit=1_000, min_T=1e-12, checkpoint_exponents=[1,2,3])` | 2026-12-14 | 1.12.6 |
+| 20261214_002954 | C0.3 benchmark de velocidad | `julia benchmark_speed.jl 26,28,30,32,33 3 200000000` | 2026-12-14 | 1.12.6 |
+| 20261214_004301 | C1 calibracion de aceptacion de equilibrio (H1, seed=7) | `julia -t auto code/T0_calibration/T0_calibration_SA4NPP.jl acceptance --N=20,25,30,35 --b-offsets=3,2,1 --ninst=40 --sweeps=20000 --seed=7 --theta-grid=1/64,1/32,1/16,1/8,1/4,1/2,1,2,4,8,16` | 2026-12-14 | 1.12.6 |
+| 20261214_010817 | C1 repetida aceptacion de equilibrio (H1, seed=106) | `julia -t auto code/T0_calibration/T0_calibration_SA4NPP.jl acceptance --N=20,25,30,35 --b-offsets=3,2,1 --ninst=40 --sweeps=20000 --seed=106 --theta-grid=1/64,1/32,1/16,1/8,1/4,1/2,1,2,4,8,16` | 2026-12-14 | 1.12.6 |
+| 20261214_013735 | C2b CKK referencia puntos de seleccion (seed=106) | `julia -t auto code/Base/c2b_run.jl` (harness temporal, eliminado tras ejecucion; `run_phase_diagram_sweep([26,30,35], nothing; b_values=[[22,23,24],[26,27,28],[31,32,33]], samples=100, seed=106, max_nodes=100000000000, algorithm=:ckk)` | 2026-12-14 | 1.12.6 |
+| 20261214_040009 | C2a CKK campaña final referencia (seed=16) | `julia -t auto Exhaustive_NPP.jl` (main block: N=10:35, b=N−6…N−1, samples=200, seed=16, algorithm=:ckk, max_nodes=1e11) | 2026-12-14 | 1.12.6 |
+
+Notas:
+- C0.2: 80 ejecuciones individuales, salida `npp_20261214_002538_{data,aggregated}.csv` + `_params.json`. Consistencia de semillas vs campaña CKK `20261015_110357` (seed 16): `80 de 80` (PASS).
+- C0.3: `speed_20261214_002954.json` con `S_eq(N)` para N = 26, 28, 30, 32, 33 (b = N − 3). Conservar: lo usa `plot_tts_scaling.py`.
+- Los CSV del smoke test de C0.2 se eliminaron tras la verificación (C1 generará archivos nuevos); el JSON del benchmark se conserva.
+- C1: salida `T0cal_acceptance_20261214_004301_{data,aggregated}.csv` + `_params.json` en `code/T0_calibration/Experiments/` (timestamp `20261214_004301`). Codigo no modificado; solo etapa `acceptance`, seed=7, 12 hilos, Julia 1.12.6, salida de consola completa capturada, codigo de salida 0, ~38 s (elapsed 30.2 s).
+  * theta_hot (acc 0.50) = 1.2441 (mediana sobre N; por N=20,25,30,35: 1.2386, 1.2385, 1.2508, 1.2496)
+  * theta_cold (acc 0.02) = 0.0382 (mediana; por N: 0.0399, 0.0364, 0.0437, 0.0349)
+  * theta_cold (acc 0.01) = 0.0182 (mediana; por N: 0.0184, 0.0180, 0.0230, 0.0170)
+  * Lambda = ln(theta_hot/theta_cold) = ln(1.2441/0.0382) = 3.48 e-folds
+  * H1 transferabilidad: PASS. alpha_eq en un theta dado coincide entre N=20..35 dentro de +-0.006 (maximo rango 0.0054 en theta=1/16), muy dentro del umbral 0.02.
+  * Diagnostico <E>/<a> ~= theta: PASS para 1/8 <= theta <= 1 (0.125->0.125, 0.25->0.249, 0.5->0.494, 1->0.95). Partidas esperadas: theta bajo (<E>/<a> > theta, cadena no relajada/vidriosa) y theta alto (<E>/<a> < theta, fin de densidad plana, crece con N).
+  * Sin extension de la grilla theta: theta_acc_0.01 = 0.0182, finito, entre 1/64 (acc<0.01) y 1/32 (acc>0.01); no hay NaN ni valor en el borde 1/64, por lo que no se anadio 1/128.
+  * Suggested: --schemes=ref,const:0.5,anneal:1.244:0.038:1,anneal:1.244:0.038:10
+
+- C1 repetida (seed=106): salida `T0cal_acceptance_20261214_010817_{data,aggregated}.csv` + `_params.json` en `code/T0_calibration/Experiments/` (timestamp `20261214_010817`). Salida de consola completa capturada, codigo de salida 0, ~37.7 s (elapsed 25.8 s de computacion segun params.json), 12 hilos, Julia 1.12.6, codigo no modificado.
+  * theta_hot (acc 0.50) = 1.2365 (mediana sobre N; por N=20,25,30,35: 1.2367, 1.2360, 1.2363, 1.2479)
+  * theta_cold (acc 0.02) = 0.0364 (mediana; por N: 0.0367, 0.0358, 0.0362, 0.0418)
+  * theta_cold (acc 0.01) = 0.0178 (mediana; por N: 0.0174, 0.0167, 0.0181, 0.0201)
+  * Lambda = ln(theta_hot/theta_cold) = ln(1.2365/0.0364) = 3.52 e-folds
+  * H1 transferabilidad: PASS. alpha_eq en un theta dado coincide entre N=20..35 dentro de +-0.007 (maximo rango ~0.007 en theta=0.0156 y theta=0.0625), muy dentro del umbral 0.02.
+  * Diagnostico <E>/<a> ~= theta: PASS para 1/8 <= theta <= 1 (0.125->0.125, 0.25->0.249, 0.5->0.494, 1->0.96).
+  * Sin extension de la grilla theta: theta_acc_0.01 = 0.0178, finito, entre 1/64 (acc<0.01) y 1/32 (acc>0.01); no hay NaN ni valor en el borde 1/64.
+  * Suggested: --schemes=ref,const:0.5,anneal:1.237:0.036:1,anneal:1.237:0.036:10
+
+- C2b: salida `npp_20261214_013735_{data,aggregated}.csv` + `_params.json` en `code/Base/Experiments/` (timestamp `20261214_013735`). Salida de consola completa capturada, codigo de salida 0, ~27.3 min (elapsed 1631.9 s computacion / 1639.3 s pared), 12 hilos, Julia 1.12.6, 900 ejecuciones individuales (100 replicas x 9 puntos), algoritmo exacto CKK, max_nodes=1e11, sin limit_hit.
+  * Puntos seleccionados (N,b) desde CKK campana 20261015_110357 (seed=16, targets 0.9/0.7/0.5): N=26: b=22,23,24; N=30: b=26,27,28; N=35: b=31,32,33.
+  * P_sat por punto (CKK seed=106): (26,22)=0.93, (26,23)=0.69, (26,24)=0.56, (30,26)=0.93, (30,27)=0.78, (30,28)=0.53, (35,31)=0.91, (35,32)=0.77, (35,33)=0.53.
+  * Harness temporal `code/Base/c2b_run.jl` eliminado tras la ejecucion (step 2c).
+
+- C2a: 26,000 ejecuciones individuales (200 réplicas × 130 puntos), 0 limit_hit, elapsed ~2.1 h (7565.963 s), 12 hilos, Julia 1.12.6, salida `npp_20261214_040009_{data,aggregated}.csv` + `_params.json` en `code/Base/Experiments/`, semilla 16 (campaña final), código `Exhaustive_NPP.jl` modificado (+5 líneas en main block, verificado parse limpio).
