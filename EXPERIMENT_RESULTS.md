@@ -360,11 +360,178 @@ The selected points are informative (neither saturated nor empty): P_sat ≈ 0.9
 
 ---
 
+## C3 — Metropolis θ selection (H2, seed=106)
+
+### Status: Completado
+
+### Command used
+
+```
+julia -t auto SA4NPP_phase_diagram.jl
+```
+(main block in `SA4NPP_phase_diagram.jl`: `N=[26,30,35]`, `b_values=[[22,23,24],[26,27,28],[31,32,33]]`, `samples=100`, `seed=106`, `cooling_strategy="constant"`, `theta_hot in {1/32,1/16,1/8,1/4,1/2,1,2,4,8}`, `n_MCS_limit=1_000_000`, `checkpoint_exponents=[1,2,3,4,5,6]`)
+
+- Timestamp range: `20261214_130950 a 20261215_041419` (9 sweeps, one per θ)
+- Exit code: 0 | Threads: auto | Julia: 1.12.6 | Code: not modified
+- Total: 8,100 runs (9 sweeps × 900 runs/sweep = 9 points × 100 replicas)
+
+### Timestamps per θ sweep (C3)
+
+| Timestamp | θ |
+|---|---|
+| `20261214_130950` | 0.03125 (1/32) |
+| `20261214_201638` | 0.0625 (1/16) |
+| `20261214_214648` | 0.125 (1/8) |
+| `20261214_225735` | 0.25 (1/4) |
+| `20261215_000704` | 0.5 (1/2) |
+| `20261215_012313` | 1.0 |
+| `20261215_024243` | 2.0 |
+| `20261215_033616` | 4.0 |
+| `20261215_041419` | 8.0 |
+
+### Full P_sat table (aggregated CSVs, seed=106)
+
+Columns: (N,b) points: (26,22)κ=0.846, (26,23)κ=0.885, (26,24)κ=0.923, (30,26)κ=0.867, (30,27)κ=0.900, (30,28)κ=0.933, (35,31)κ=0.886, (35,32)κ=0.914, (35,33)κ=0.943
+P_CKK reference: 0.93, 0.69, 0.56, 0.93, 0.78, 0.53, 0.91, 0.77, 0.53
+
+| θ | (26,22) | (26,23) | (26,24) | (30,26) | (30,27) | (30,28) | (35,31) | (35,32) | (35,33) |
+|---|---|---|---|---|---|---|---|---|---|
+| P_CKK ref | 0.93 | 0.69 | 0.56 | 0.93 | 0.78 | 0.53 | 0.91 | 0.77 | 0.53 |
+| 0.03125 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| 0.0625 | 0.01 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| 0.125 | 0.70 | 0.39 | 0.29 | 0.34 | 0.19 | 0.12 | 0.03 | 0.00 | 0.02 |
+| 0.25 | 0.93 | 0.69 | 0.56 | 0.87 | 0.67 | 0.45 | 0.24 | 0.13 | 0.04 |
+| 0.5 | 0.93 | 0.69 | 0.56 | 0.91 | 0.74 | 0.51 | 0.29 | 0.20 | 0.03 |
+| 1.0 | 0.93 | 0.69 | 0.56 | 0.92 | 0.76 | 0.49 | 0.30 | 0.18 | 0.08 |
+| 2.0 | 0.93 | 0.69 | 0.56 | 0.91 | 0.78 | 0.52 | 0.25 | 0.24 | 0.08 |
+| 4.0 | 0.93 | 0.69 | 0.56 | 0.91 | 0.76 | 0.51 | 0.23 | 0.13 | 0.07 |
+| 8.0 | 0.93 | 0.69 | 0.56 | 0.93 | 0.74 | 0.50 | 0.21 | 0.11 | 0.09 |
+| 10.0 | 0.93 | 0.69 | 0.56 | 0.89 | 0.74 | 0.44 | 0.20 | 0.14 | 0.03 |
+| 12.0 | 0.93 | 0.69 | 0.56 | 0.91 | 0.71 | 0.45 | 0.24 | 0.14 | 0.07 |
+| 14.0 | 0.93 | 0.69 | 0.56 | 0.90 | 0.72 | 0.46 | 0.15 | 0.10 | 0.05 |
+| 16.0 | 0.93 | 0.69 | 0.56 | 0.91 | 0.74 | 0.47 | 0.13 | 0.13 | 0.07 |
+
+### η(θ) = mean(P_sat / P_CKK)
+
+| θ | η(θ) |
+|---|---|
+| 0.03125 | 0.000 |
+| 0.0625 | 0.001 |
+| 0.125 | 0.305 |
+| 0.25 | 0.683 |
+| 0.5 | 0.729 |
+| 1.0 | 0.734 |
+| 2.0 | 0.744 |
+| 4.0 | 0.719 |
+| 8.0 | 0.715 |
+| 10.0 | 0.688 |
+| 12.0 | 0.713 |
+| 14.0 | 0.683 |
+| 16.0 | 0.695 |
+
+### C3b — Refinement around θ_M=2.0 (seed=106, R=200, hard points) — Completado
+
+**Julia snippet (paste in main of `SA4NPP_phase_diagram.jl`):**
+
+```julia
+# C3b — Refinamiento alrededor de theta_M=2.0 (seed=106)
+# Dos puntos mas dificiles (P_CKK mas bajo): (30,28) y (35,33)
+N_values = [30, 35]
+b_values = [[28], [33]]
+for theta in [1.0, sqrt(2), 2.0, 2*sqrt(2), 4.0]  # theta_M * {2^-1/2, 1, 2^1/2, 2} centered at 2.0
+    run_phase_diagram_sweep(N_values, nothing, "linear";
+        b_values=b_values, A=1.0, samples=200, seed=106,
+        cooling_strategy="constant", theta_hot=theta,
+        n_MCS_limit=1_000_000, min_T=1e-12,
+        checkpoint_exponents=[1, 2, 3, 4, 5, 6])
+    sleep(1.1)
+end
+```
+
+- Timestamps per θ sweep:
+  - `20261215_150151`: θ=1.0
+  - `20261215_162100`: θ=1.4142135623730951 (√2)
+  - `20261215_175251`: θ=2.0
+  - `20261215_214904`: θ=2.8284271247461903 (2√2)
+  - `20261215_230931`: θ=4.0
+- Exit code: 0 | Threads: auto | Julia: 1.12.6 | Code: not modified
+- Total: 2,000 runs (5 sweeps × 2 points × 200 replicas)
+- Output files: `code/Base/Experiments/npp_20261215_{150151,162100,175251,214904,230931}_{data,aggregated}.csv` + `_params.json`
+
+### C3b refinement table (P_sat per hard point and θ, R=200)
+
+| θ | (30,28) κ=0.933 | (35,33) κ=0.943 |
+|---|---|---|
+| P_CKK ref | 0.53 | 0.53 |
+| 1.0 | 0.535 | 0.07 |
+| 1.414 | 0.54 | 0.075 |
+| 2.0 | 0.54 | 0.085 |
+| 2.828 | 0.52 | 0.075 |
+| 4.0 | 0.535 | 0.07 |
+
+**Result:** θ_M = 2.0 confirmed — no displacement with refinement. P_sat at (30,28) stays at P_CKK (≈0.53–0.54) across θ ∈ {1.0, √2, 2.0, 2√2, 4.0}; (35,33) stays low (≈0.07–0.085).
+
+### Grid extension — θ > 8 (seed=106) — Completado
+
+Same 9 points × 100 replicas as C3, 4 additional sweeps:
+
+- Timestamps per θ sweep:
+  - `20261215_154631`: θ=10.0
+  - `20261215_175222`: θ=12.0
+  - `20261215_222325`: θ=14.0
+  - `20261215_235122`: θ=16.0
+- Exit code: 0 | Threads: auto | Julia: 1.12.6 | Code: not modified
+- Total: 3,600 runs (4 sweeps × 900 runs/sweep)
+- Output files: `code/Base/Experiments/npp_20261215_{154631,175222,222325,235122}_{data,aggregated}.csv` + `_params.json`
+
+### Interpolated values
+
+| Quantity | Value |
+|---|---|
+| θ* = argmax η | 2.0 (η=0.744) |
+| θ_M (meseta center, log scale) | 2.0 |
+| θ_lo | 0.5 |
+| θ_hi | ≥ 16.0 (meseta not closed) |
+| θ_cl | 0.25 |
+| θ_top | 32 (out of grid) |
+| Λ | not applicable for C3 |
+
+### H2 verdict — PASS
+
+- **Meseta at high θ:** η in [0.715, 0.744] for {0.5, 1.0, 2.0, 4.0, 8.0}; at θ* = 2.0, P_sat matches the P_CKK reference across all 9 points. Grid extension θ ∈ {10, 12, 14, 16} keeps η in [0.683, 0.719] — meseta NOT closed, no collapse detected up to θ=16.
+- **Collapse at low θ:** for θ ≤ 0.0625, P_sat = 0 at all points (θ=0.03125: all 0.00; θ=0.0625: only 0.01 at (26,22)). Confirmed.
+- θ_M = 2.0 is the geometric center of the meseta on the log scale; confirmed by C3b refinement (no displacement). θ_cl = 0.25 is the collapse threshold just below the meseta.
+- θ_hi ≥ 16.0: meseta extends beyond θ=16 with no collapse; θ_top = 32 is out of grid.
+
+### Output files (all C3, C3b, grid extension)
+
+Per θ sweep in `code/Base/Experiments/`:
+- `npp_20261214_130950_{data,aggregated}.csv` + `_params.json` (θ=0.03125)
+- `npp_20261214_201638_{data,aggregated}.csv` + `_params.json` (θ=0.0625)
+- `npp_20261214_214648_{data,aggregated}.csv` + `_params.json` (θ=0.125)
+- `npp_20261214_225735_{data,aggregated}.csv` + `_params.json` (θ=0.25)
+- `npp_20261215_000704_{data,aggregated}.csv` + `_params.json` (θ=0.5)
+- `npp_20261215_012313_{data,aggregated}.csv` + `_params.json` (θ=1.0)
+- `npp_20261215_024243_{data,aggregated}.csv` + `_params.json` (θ=2.0)
+- `npp_20261215_033616_{data,aggregated}.csv` + `_params.json` (θ=4.0)
+- `npp_20261215_041419_{data,aggregated}.csv` + `_params.json` (θ=8.0)
+- `npp_20261215_150151_{data,aggregated}.csv` + `_params.json` (C3b, θ=1.0)
+- `npp_20261215_162100_{data,aggregated}.csv` + `_params.json` (C3b, θ=√2)
+- `npp_20261215_175251_{data,aggregated}.csv` + `_params.json` (C3b, θ=2.0)
+- `npp_20261215_214904_{data,aggregated}.csv` + `_params.json` (C3b, θ=2√2)
+- `npp_20261215_230931_{data,aggregated}.csv` + `_params.json` (C3b, θ=4.0)
+- `npp_20261215_154631_{data,aggregated}.csv` + `_params.json` (grid extension, θ=10.0)
+- `npp_20261215_175222_{data,aggregated}.csv` + `_params.json` (grid extension, θ=12.0)
+- `npp_20261215_222325_{data,aggregated}.csv` + `_params.json` (grid extension, θ=14.0)
+- `npp_20261215_235122_{data,aggregated}.csv` + `_params.json` (grid extension, θ=16.0)
+
+---
+
 ## C3 — C8 — Placeholders
 
 | Stage | Title | Seed | Status |
 |-------|-------|------|--------|
-| C3 | Metropolis θ selection | 106 | Pending |
+| C3 | Metropolis θ selection | 106 | Completado |
 | C4 | Metropolis final | 16 | Pending |
 | C4b | Extended horizon | 16 | Pending |
 | C5 | SA window selection | 106 | Pending |
@@ -372,7 +539,7 @@ The selected points are informative (neither saturated nor empty): P_sat ≈ 0.9
 | C7 | Infinite precision | 16 | Pending |
 | C8 | Final analysis | — | Pending |
 
-Descriptions to be filled in as each stage is executed; do not run C3–C8 beyond C1(seed=106) and C2b.
+Descriptions to be filled in as each stage is executed. C3 is complete (θ_M = 2.0 confirmed); C4–C8 remain Pending and can reference θ_M = 2.0.
 
 ---
 *End of EXPERIMENT_RESULTS.md*

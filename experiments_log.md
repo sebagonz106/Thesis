@@ -11,6 +11,7 @@ Los plotters y scripts de análisis trabajan por marca temporal, por lo que vari
 | 20261214_004301 | C1 calibracion de aceptacion de equilibrio (H1, seed=7) | `julia -t auto code/T0_calibration/T0_calibration_SA4NPP.jl acceptance --N=20,25,30,35 --b-offsets=3,2,1 --ninst=40 --sweeps=20000 --seed=7 --theta-grid=1/64,1/32,1/16,1/8,1/4,1/2,1,2,4,8,16` | 2026-12-14 | 1.12.6 |
 | 20261214_010817 | C1 repetida aceptacion de equilibrio (H1, seed=106) | `julia -t auto code/T0_calibration/T0_calibration_SA4NPP.jl acceptance --N=20,25,30,35 --b-offsets=3,2,1 --ninst=40 --sweeps=20000 --seed=106 --theta-grid=1/64,1/32,1/16,1/8,1/4,1/2,1,2,4,8,16` | 2026-12-14 | 1.12.6 |
 | 20261214_013735 | C2b CKK referencia puntos de seleccion (seed=106) | `julia -t auto code/Base/c2b_run.jl` (harness temporal, eliminado tras ejecucion; `run_phase_diagram_sweep([26,30,35], nothing; b_values=[[22,23,24],[26,27,28],[31,32,33]], samples=100, seed=106, max_nodes=100000000000, algorithm=:ckk)` | 2026-12-14 | 1.12.6 |
+| 20261214_130950 a 20261215_235122 | C3 Metropolis seleccion de theta (H2, seed=106) | `julia -t auto SA4NPP_phase_diagram.jl` (main block: N=[26,30,35], b_values=[[22,23,24],[26,27,28],[31,32,33]], samples=100, seed=106, cooling_strategy="constant", theta_hot in {1/32,...,16}, n_MCS_limit=1_000_000, checkpoint_exponents=[1,2,3,4,5,6]) | 2026-12-14 a 2026-12-15 | 1.12.6 |
 | 20261214_040009 | C2a CKK campaña final referencia (seed=16) | `julia -t auto Exhaustive_NPP.jl` (main block: N=10:35, b=N−6…N−1, samples=200, seed=16, algorithm=:ckk, max_nodes=1e11) | 2026-12-14 | 1.12.6 |
 
 Notas:
@@ -41,5 +42,16 @@ Notas:
   * Puntos seleccionados (N,b) desde CKK campana 20261015_110357 (seed=16, targets 0.9/0.7/0.5): N=26: b=22,23,24; N=30: b=26,27,28; N=35: b=31,32,33.
   * P_sat por punto (CKK seed=106): (26,22)=0.93, (26,23)=0.69, (26,24)=0.56, (30,26)=0.93, (30,27)=0.78, (30,28)=0.53, (35,31)=0.91, (35,32)=0.77, (35,33)=0.53.
   * Harness temporal `code/Base/c2b_run.jl` eliminado tras la ejecucion (step 2c).
+
+- C3: salida `npp_<ts>_{data,aggregated}.csv` + `_params.json` para cada theta (9 timestamps) en `code/Base/Experiments/`; salida de consola completa capturada, codigo de salida 0, Julia 1.12.6, codigo no modificado.
+  * 9 barridos, uno por theta: 1/32, 1/16, 1/8, 1/4, 1/2, 1, 2, 4, 8.
+  * 900 runs por barrido (9 puntos x 100 replicas), total 8,100 runs.
+  * theta* = argmax eta = 2.0 (eta=0.744), meseta {0.5–8.0}, theta_M=2.0, theta_lo=0.5, theta_hi=8.0 (pre-extension), theta_cl=0.25.
+  * H2 PASS: meseta en theta alto, colapso a theta bajo (theta <= 0.0625 -> P_sat=0 en todos los puntos).
+  * Output files pattern: npp_<ts>_{data,aggregated}.csv + _params.json.
+
+- C3b: 5 barridos (theta=1.0, sqrt(2)~=1.414, 2.0, 2*sqrt(2)~=2.828, 4.0), N=[30,35], b_values=[[28],[33]], samples=200, 2,000 runs total, theta_M=2.0 confirmado (sin desplazamiento con refinamiento), output files npp_20261215_{150151,162100,175251,214904,230931}_{data,aggregated}.csv + _params.json.
+
+- Grid extension theta > 8: 4 barridos (theta=10.0, 12.0, 14.0, 16.0), mismos 9 puntos x 100 replicas, 3,600 runs total, meseta NO cerrada — eta se mantiene en [0.683, 0.719] para theta in {8,10,12,14,16}, sin colapso detectado, theta_hi >= 16.0, output files npp_20261215_{154631,175222,222325,235122}_{data,aggregated}.csv + _params.json.
 
 - C2a: 26,000 ejecuciones individuales (200 réplicas × 130 puntos), 0 limit_hit, elapsed ~2.1 h (7565.963 s), 12 hilos, Julia 1.12.6, salida `npp_20261214_040009_{data,aggregated}.csv` + `_params.json` en `code/Base/Experiments/`, semilla 16 (campaña final), código `Exhaustive_NPP.jl` modificado (+5 líneas en main block, verificado parse limpio).

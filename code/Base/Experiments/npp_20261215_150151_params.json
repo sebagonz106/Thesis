@@ -1,0 +1,39 @@
+{
+  "A_prefactor": 1.0,
+  "N_values": [
+    30,
+    35
+  ],
+  "T0": "theta_hot * mean(numbers), theta_hot=1.0",
+  "b_values": [
+    [
+      28
+    ],
+    [
+      33
+    ]
+  ],
+  "checkpoint_exponents": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "cooling_factor": 1.0,
+  "cooling_strategy": "constant",
+  "elapsed_time_seconds": 20821.742,
+  "kappa_values": null,
+  "min_T": 1.0e-12,
+  "n_MCS_limit": 1000000,
+  "n_individual_runs": 400,
+  "regime": "linear",
+  "samples": 200,
+  "scheme": "metropolis:theta=1.0",
+  "seed": 106,
+  "theta_cold": null,
+  "theta_hot": 1.0,
+  "timestamp": "20261215_150151",
+  "use_kk_init": false
+}

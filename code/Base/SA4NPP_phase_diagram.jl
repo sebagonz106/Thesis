@@ -1199,52 +1199,95 @@ end
 # 8. EXAMPLE USAGE
 # ==============================================================================
 
+# if abspath(PROGRAM_FILE) == @__FILE__
+
+#     regime = "linear"         # "linear", "quadratic", "cubic"
+#     cooling_strategy = "geometric"  # "fixed", "geometric", "logarithmic"
+#     A = 1.0
+#     samples = 100
+#     multi = false
+
+#     if multi
+#         cooling_rates = cooling_strategy == "logarithmic" ?
+#             [0.1, 0.05, 0.03, 0.01] :
+#             [0.99999999, 0.9999999995, 0.9999999995, 0.99999999999]
+#         for (i, cooling_rate) in enumerate(cooling_rates)
+#             base_N = 28 + 2*(i-1)
+#             N_values = collect(base_N:(base_N+1))
+#             b_values = [collect((base_N-4):(base_N-2)), collect((base_N-3):(base_N-1))]
+
+#             results, aggregated, df, af, pf = run_phase_diagram_sweep(
+#                 N_values, nothing, regime;
+#                 A=A, samples=samples, b_values=b_values, seed=16,
+#                 cooling_strategy=cooling_strategy, cooling_factor=cooling_rate,
+#                 min_T=1e-20, n_MCS_limit=(i*10_000_000),
+#             )
+#             println("Sweep completed successfully!")
+#         end
+#     else
+#         N_values = collect(29:1:31)
+#         b_values = Vector{Vector{Int}}()
+
+#         for N in N_values
+#             b_values_N = collect((N-4):(N-1))
+#             push!(b_values, b_values_N)
+#         end
+
+#         # for N in 28:35
+#         #     push!(N_values, N)
+#         #     push!(b_values, collect((N-5):(N-1)))
+#         # end
+
+#         cooling_rate = 0.9999999999999999
+#         results, aggregated, df, af, pf = run_phase_diagram_sweep(
+#             N_values, nothing, regime;
+#             A=A, samples=samples, b_values=b_values, seed=16,
+#             cooling_strategy=cooling_strategy, cooling_factor=cooling_rate,
+#             min_T=1e-12, n_MCS_limit=10_000_000, use_kk_init=true,
+#         )
+#     end
+# end
+
+# # C3 — Metropolis: θ selection
+# if abspath(PROGRAM_FILE) == @__FILE__
+#     N_values = [26, 30, 35]
+#     b_values = [[22, 23, 24], [26, 27, 28], [31, 32, 33]]   # puntos informativos de C2b
+#     for theta in [1/32, 1/16, 1/8, 1/4, 1/2, 1.0, 2.0, 4.0, 8.0]
+#         run_phase_diagram_sweep(N_values, nothing, "linear";
+#             b_values=b_values, A=1.0, samples=100, seed=106,
+#             cooling_strategy="constant", theta_hot=theta,
+#             n_MCS_limit=1_000_000, min_T=1e-12,
+#             checkpoint_exponents=[1, 2, 3, 4, 5, 6])
+#         sleep(1.1)       # avoid identical timestamps in the output files when running multiple sweeps in a row
+#     end
+# end
+
+# # C3b — θ=2.0 refinement (seed=106) in hardest points (P_CKK lowest): (30,28) and (35,33)
+# if abspath(PROGRAM_FILE) == @__FILE__
+#     N_values = [30, 35]
+#     b_values = [[28], [33]]
+#     for theta in [1.0, sqrt(2), 2.0, 2*sqrt(2), 4.0]
+#         run_phase_diagram_sweep(N_values, nothing, "linear";
+#             b_values=b_values, A=1.0, samples=200, seed=106,
+#             cooling_strategy="constant", theta_hot=theta,
+#             n_MCS_limit=1_000_000, min_T=1e-12,
+#             checkpoint_exponents=[1, 2, 3, 4, 5, 6])
+#         sleep(1.1) # avoid identical timestamps in the output files when running multiple sweeps in a row
+#     end
+# end
+
+# C3_ext — Extension of theta grid upwards (seed 106, selection)
+# Explore theta > 8 to find the cold edge of the plateau.
 if abspath(PROGRAM_FILE) == @__FILE__
-
-    regime = "linear"         # "linear", "quadratic", "cubic"
-    cooling_strategy = "geometric"  # "fixed", "geometric", "logarithmic"
-    A = 1.0
-    samples = 100
-    multi = false
-
-    if multi
-        cooling_rates = cooling_strategy == "logarithmic" ?
-            [0.1, 0.05, 0.03, 0.01] :
-            [0.99999999, 0.9999999995, 0.9999999995, 0.99999999999]
-        for (i, cooling_rate) in enumerate(cooling_rates)
-            base_N = 28 + 2*(i-1)
-            N_values = collect(base_N:(base_N+1))
-            b_values = [collect((base_N-4):(base_N-2)), collect((base_N-3):(base_N-1))]
-
-            results, aggregated, df, af, pf = run_phase_diagram_sweep(
-                N_values, nothing, regime;
-                A=A, samples=samples, b_values=b_values, seed=16,
-                cooling_strategy=cooling_strategy, cooling_factor=cooling_rate,
-                min_T=1e-20, n_MCS_limit=(i*10_000_000),
-            )
-            println("Sweep completed successfully!")
-        end
-    else
-        N_values = collect(29:1:31)
-        b_values = Vector{Vector{Int}}()
-
-        for N in N_values
-            b_values_N = collect((N-4):(N-1))
-            push!(b_values, b_values_N)
-        end
-
-        # for N in 28:35
-        #     push!(N_values, N)
-        #     push!(b_values, collect((N-5):(N-1)))
-        # end
-
-        cooling_rate = 0.9999999999999999
-        results, aggregated, df, af, pf = run_phase_diagram_sweep(
-            N_values, nothing, regime;
-            A=A, samples=samples, b_values=b_values, seed=16,
-            cooling_strategy=cooling_strategy, cooling_factor=cooling_rate,
-            min_T=1e-12, n_MCS_limit=10_000_000, use_kk_init=true,
-        )
+    N_values = [26, 30, 35]
+    b_values = [[22, 23, 24], [26, 27, 28], [31, 32, 33]]
+    for theta in [10.0, 12.0, 14.0, 16.0]
+        run_phase_diagram_sweep(N_values, nothing, "linear";
+            b_values=b_values, A=1.0, samples=100, seed=106,
+            cooling_strategy="constant", theta_hot=theta,
+            n_MCS_limit=1_000_000, min_T=1e-12,
+            checkpoint_exponents=[1, 2, 3, 4, 5, 6])
+        sleep(1.1) # avoid identical timestamps in the output files when running multiple sweeps in a row
     end
 end
 

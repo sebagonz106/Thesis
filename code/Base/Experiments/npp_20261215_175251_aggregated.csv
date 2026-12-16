@@ -1,0 +1,3 @@
+N,regime,cooling_strategy,kappa_actual,b,A_prefactor,cooling_factor,n_MCS,mean_MCS_used,std_MCS_used,count,P_sat,mean_Uf,std_Uf,stderr_Uf,mean_final_energy,std_final_energy,scheme,theta_hot,theta_cold,mean_elapsed_s
+30,linear,constant,0.933333,28,1.0,1.0,1,1.7458063575e7,1.2571599012118563e7,200,0.54,1.955,1.9343431487420806,0.13677871576172637,2.13285149995e8,2.1130757695797586e8,metropolis:theta=2.0,2.0,,91.26537475450003
+35,linear,constant,0.942857,33,1.0,1.0,1,3.367666615e7,5.1977846024688e6,200,0.085,15.98,15.834241885243573,1.1196499812003793,8.05941979225e9,7.589921526191706e9,metropolis:theta=2.0,2.0,,211.2351276750001
