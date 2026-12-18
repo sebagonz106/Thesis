@@ -210,6 +210,11 @@ def describe_experiment(df):
     regime = df["regime"].iloc[0] if "regime" in df.columns else "unknown"
     lines = [f"Regime: {regime}"]
 
+    if "scheme" in df.columns:
+        schemes = sorted(df["scheme"].dropna().unique())
+        if schemes:
+            lines.append(f"Scheme: {', '.join(schemes)}")
+
     if "cooling_strategy" in df.columns:
         strategies = sorted(df["cooling_strategy"].dropna().unique())
         if strategies:
@@ -377,7 +382,8 @@ def create_single_experiment_plot(df, csv_file, pcrit, show=True, save=True, out
     return fig, ax
 
 
-def create_multi_experiment_plot(dfs, csv_files, pcrit, show=True, save=True, output_path=None):
+def create_multi_experiment_plot(dfs, csv_files, pcrit, show=True, save=True, output_path=None,
+                                 color_by="scheme"):
     """
     Overlay kappa_c(N) vs 1/N for an ARBITRARY number of experiments, each
     colored and labeled by its own "regime" column (read from the data, not
@@ -388,6 +394,15 @@ def create_multi_experiment_plot(dfs, csv_files, pcrit, show=True, save=True, ou
     If the same regime string appears in more than one file, they share a
     color (and a single legend entry) rather than getting a confusing
     duplicate.
+
+    The `color_by` argument controls how curves are colored/labeled:
+      - "scheme" (default): use the `scheme` column (new CSVs) as the label,
+        falling back to the legacy regime+A_prefactor label when `scheme` is
+        absent.
+      - "regime": legacy regime-based coloring/labeling.
+      - "theta": group curves into 3 color ranges by `theta_hot`
+        (< 2, == 2, > 2), labeled per theta value (e.g. "θ=0.0625");
+        falls back to regime coloring when `theta_hot` is absent.
 
     Arguments:
         dfs: list of DataFrames, one per experiment
@@ -400,58 +415,145 @@ def create_multi_experiment_plot(dfs, csv_files, pcrit, show=True, save=True, ou
         output_path: explicit output PNG path (default: a fresh timestamp,
                      since no single source file's timestamp is authoritative
                      for a combined figure)
+        color_by: one of "scheme", "regime", "theta" (default "scheme")
 
     Returns:
         (fig, ax)
     """
     per_experiment = []
-    for df, csv_file in zip(dfs, csv_files): 
+    for df, csv_file in zip(dfs, csv_files):
         regime = df["regime"].iloc[0] if "regime" in df.columns else "unknown"
+        scheme = df["scheme"].iloc[0] if "scheme" in df.columns else None
         # SA runs carry cooling_strategy/A_prefactor; CKK ("exhaustive") and pure
         # KK runs from Exhaustive_NPP.jl carry neither, so both axes are read
-        # defensively and simply omitted from the label/legend key when absent,
-        # rather than printing a misleading "A=unknown" for non-SA regimes.
+        # defensively and simply omitted from the label/legend key when absent.
         if "cooling_strategy" in df.columns:
             cooling_strategy = df["cooling_strategy"].iloc[0]
             regime_key = f"{regime}-{cooling_strategy}"
         else:
             cooling_strategy = None
             regime_key = regime
+        if scheme is not None:
+            regime_key = f"{regime_key}:{scheme}"
         # Distinguish SA runs that warm-start from the KK partition from those
         # that start from a uniformly random state
         if load_use_kk_init(csv_file):
             regime_key = f"{regime_key}, KK-init"
         if "A_prefactor" in df.columns:
             prefactor = df["A_prefactor"].iloc[0]
-            label = f"{regime_key} (A={prefactor})"
+            legacy_label = f"{regime_key} (A={prefactor})"
         else:
-            label = regime_key
+            legacy_label = regime_key
+        # theta_hot (new column appended by patched SA4NPP_phase_diagram.jl):
+        # read defensively; None when absent (legacy CSVs).
+        theta_hot = None
+        if "theta_hot" in df.columns:
+            vals = pd.to_numeric(df["theta_hot"], errors="coerce").dropna()
+            if len(vals):
+                theta_hot = float(vals.iloc[0])
         df_crit = compute_kappa_c_by_N(df, pcrit)
-        per_experiment.append((label, df_crit))
+        per_experiment.append({
+            "label": legacy_label,
+            "df_crit": df_crit,
+            "regime_key": regime_key,
+            "scheme": scheme,
+            "theta_hot": theta_hot,
+        })
 
-    unique_regimes = sorted({regime for regime, _ in per_experiment})
+    # Resolve coloring/labeling according to --color-by.
     cmap = plt.colormaps.get_cmap("tab10")
-    color_by_regime = {r: cmap(i % 10) for i, r in enumerate(unique_regimes)}
+    # Distinct colors for the 3 theta ranges.
+    THETA_COLORS = {
+        "<2": cmap(0),   # color A: tab10 blue
+        "==2": cmap(2),  # color B: tab10 red/orange
+        ">2": cmap(4),   # color C: tab10 green/orange
+    }
+
+    def theta_range_key(theta):
+        if theta is None:
+            return None
+        if theta < 2.0:
+            return "<2"
+        if theta == 2.0:
+            return "==2"
+        return ">2"
+
+    def entry_color(entry, color_by):
+        if color_by == "theta":
+            tr = theta_range_key(entry["theta_hot"])
+            if tr is not None:
+                return THETA_COLORS[tr]
+            # theta_hot missing: fall back to regime coloring
+            return color_by_regime.get(entry["regime_key"], cmap(0))
+        if color_by == "scheme":
+            if entry["scheme"] is not None:
+                return color_by_scheme.get(entry["scheme"], cmap(0))
+            return color_by_regime.get(entry["regime_key"], cmap(0))
+        # color_by == "regime"
+        return color_by_regime.get(entry["regime_key"], cmap(0))
+
+    def entry_label(entry, color_by, plotted_keys):
+        if color_by == "theta":
+            tr = theta_range_key(entry["theta_hot"])
+            if tr is not None:
+                # Label every curve with its theta value; color is shared
+                # within a range (3 ranges total) but each curve keeps its
+                # own legend row.
+                theta = entry["theta_hot"]
+                return f"θ={theta:g}"
+            # fall back to legacy regime label
+            key = ("regime", entry["regime_key"])
+            if key in plotted_keys:
+                return None
+            plotted_keys.add(key)
+            return f"{entry['label']} (P_sat={pcrit:.2f})"
+        if color_by == "scheme":
+            if entry["scheme"] is not None:
+                key = ("scheme", entry["scheme"])
+                if key in plotted_keys:
+                    return None
+                plotted_keys.add(key)
+                return entry["scheme"]
+            key = ("regime", entry["regime_key"])
+            if key in plotted_keys:
+                return None
+            plotted_keys.add(key)
+            return f"{entry['label']} (P_sat={pcrit:.2f})"
+        # color_by == "regime": legacy behavior
+        key = ("regime", entry["regime_key"])
+        if key in plotted_keys:
+            return None
+        plotted_keys.add(key)
+        return f"{entry['label']} (P_sat={pcrit:.2f})"
+
+    if color_by == "scheme":
+        unique_schemes = sorted({e["scheme"] for e in per_experiment if e["scheme"] is not None})
+        color_by_scheme = {s: cmap(i % 10) for i, s in enumerate(unique_schemes)}
+        color_by_regime = {r: cmap((len(unique_schemes) + i) % 10)
+                           for i, r in enumerate(sorted({e["regime_key"] for e in per_experiment}))}
+    elif color_by == "theta":
+        color_by_regime = {r: cmap(i % 10) for i, r in enumerate(sorted({e["regime_key"] for e in per_experiment}))}
+    else:  # regime
+        unique_regimes = sorted({e["regime_key"] for e in per_experiment})
+        color_by_regime = {r: cmap(i % 10) for i, r in enumerate(unique_regimes)}
 
     fig, ax = plt.subplots(figsize=(10, 8))
 
-    all_N = np.concatenate([df_crit["N"].values for _, df_crit in per_experiment])
+    all_N = np.concatenate([e["df_crit"]["N"].values for e in per_experiment])
     kappa_theory = plot_theory_curve(ax, all_N)
 
-    plotted_regimes = set()
+    plotted_keys = set()
     all_kappa_c = []
     all_inv_N = []
-    for regime, df_crit in per_experiment:
-        inv_N = 1.0 / df_crit["N"].values
+    for entry in per_experiment:
+        inv_N = 1.0 / entry["df_crit"]["N"].values
         all_inv_N.append(inv_N)
-        all_kappa_c.append(df_crit["kappa_c"].values)
+        all_kappa_c.append(entry["df_crit"]["kappa_c"].values)
 
-        # Only label the first occurrence of a given regime, so overlaying
-        # e.g. two "geometric" files doesn't produce two identical legend rows.
-        label = f"{regime} (P_sat={pcrit:.2f})" if regime not in plotted_regimes else None
-        plotted_regimes.add(regime)
+        label = entry_label(entry, color_by, plotted_keys)
+        color = entry_color(entry, color_by)
 
-        ax.scatter(inv_N, df_crit["kappa_c"], color=color_by_regime[regime],
+        ax.scatter(inv_N, entry["df_crit"]["kappa_c"], color=color,
                    marker="s", s=100, edgecolors="black", linewidths=1.0,
                    label=label, zorder=4, alpha=0.85)
 
@@ -462,7 +564,7 @@ def create_multi_experiment_plot(dfs, csv_files, pcrit, show=True, save=True, ou
     ax.set_ylim(y_all.min() - y_margin, y_all.max() + y_margin)
     ax.legend(fontsize=10, loc="best", framealpha=0.95)
 
-    ax.text(0.98, 0.02, f"Experiments overlaid: {len(dfs)}\nRegimes: {', '.join(unique_regimes)}",
+    ax.text(0.98, 0.02, f"Experiments overlaid: {len(dfs)}\nRegimes: {', '.join(sorted({e['regime_key'] for e in per_experiment}))}",
             transform=ax.transAxes, fontsize=9, verticalalignment="bottom",
             horizontalalignment="right", family="monospace",
             bbox=dict(boxstyle="round", facecolor="lightyellow", alpha=0.85))
@@ -569,6 +671,15 @@ def main():
                         help="Display the plot interactively (requires a GUI backend)")
     parser.add_argument("--no-save", action="store_true",
                         help="Do not save the plot to PNG")
+    parser.add_argument("--color-by", choices=["scheme", "regime", "theta"],
+                        default="scheme",
+                        help="How curves are colored/labeled in multi-file plots: "
+                             "'scheme' uses the 'scheme' column (new CSVs) with "
+                             "legacy regime fallback, 'regime' uses the legacy "
+                             "regime coloring, 'theta' groups by theta_hot into "
+                             "3 ranges (<2, ==2, >2) labeled per theta value "
+                             "(requires theta_hot column, falls back to regime). "
+                             "Default: scheme")
     args = parser.parse_args()
 
     matplotlib.use("TkAgg" if args.show else "Agg")
@@ -596,7 +707,8 @@ def main():
                                        show=args.show, save=not args.no_save)
     else:
         create_multi_experiment_plot(dfs, csv_paths, args.pcrit,
-                                      show=args.show, save=not args.no_save)
+                                      show=args.show, save=not args.no_save,
+                                      color_by=args.color_by)
 
     if not args.show:
         print("(Use --show flag to display interactively)")

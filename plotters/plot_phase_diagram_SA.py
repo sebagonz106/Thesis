@@ -228,6 +228,16 @@ def plot_group_panel(ax_psat, ax_uf, df_group, group_label, colors):
     N_values = sorted(df_group["N"].unique())
     by_N = {}
 
+    # scheme (new column appended by patched SA4NPP_phase_diagram.jl): when
+    # present and single-valued in the group, use it in the per-curve label
+    # (e.g. "scheme=metropolis:theta=0.25"); when absent (legacy CSVs without
+    # a scheme column) fall back to the legacy "N={N}" label.
+    scheme_label = None
+    if "scheme" in df_group:
+        sv = df_group["scheme"].dropna().unique()
+        if len(sv) == 1:
+            scheme_label = str(sv[0])
+
     A_values = sorted(df_group["A_prefactor"].unique()) if "A_prefactor" in df_group else []
     if len(A_values) == 1:
         A_label = f", A={A_values[0]:g}"
@@ -244,16 +254,28 @@ def plot_group_panel(ax_psat, ax_uf, df_group, group_label, colors):
     elif len(cf_values) > 1:
         A_label += f", cooling_factor in {cf_values}"
 
+    # scheme (new column appended by patched SA4NPP_phase_diagram.jl): when
+    # present it differentiates same-N curves across SA schemes (e.g. different
+    # theta values). When absent (legacy CSVs without a scheme column) nothing
+    # is added, so labels are unchanged.
+    scheme_values = sorted(df_group["scheme"].dropna().unique()) if "scheme" in df_group else []
+    if len(scheme_values) == 1:
+        A_label += f", scheme={scheme_values[0]}"
+    elif len(scheme_values) > 1:
+        A_label += f", scheme in {scheme_values}"
+
     for N in N_values:
         sub = df_group[df_group["N"] == N].sort_values("kappa_actual")
         by_N[N] = sub
         c = colors[N]
 
-        ax_psat.plot(sub["kappa_actual"], sub["P_sat"], "o-", color=c, label=f"N={N}", markersize=4)
+        curve_label = f"scheme={scheme_label}" if scheme_label is not None else f"N={N}"
+
+        ax_psat.plot(sub["kappa_actual"], sub["P_sat"], "o-", color=c, label=curve_label, markersize=4)
 
         stderr = sub["stderr_Uf"] if "stderr_Uf" in sub else np.zeros(len(sub))
         ax_uf.errorbar(sub["kappa_actual"], sub["mean_Uf"], yerr=stderr,
-                        fmt="o-", color=c, label=f"N={N}", markersize=4, capsize=2)
+                        fmt="o-", color=c, label=curve_label, markersize=4, capsize=2)
 
     # P_sat = 0.5 crossing markers (only meaningful with >=2 N curves)
     crossings = find_crossing(by_N, target=0.5, value_col="P_sat")

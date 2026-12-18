@@ -422,7 +422,7 @@ run_phase_diagram_sweep(N_values, nothing; b_values=b_values, samples=200, seed=
 ```
 Coste estimado: 3–8 h (medir N = 35 con `samples=20` antes). Para N ≤ 27 se usa la campaña existente (100 réplicas, seed 16).
 
-**C2b (seed 7, puntos de selección).** Primero, elegir los puntos con el CKK existente (no depende de los métodos estocásticos):
+**C2b (seed 106, puntos de selección).** Primero, elegir los puntos con el CKK existente (no depende de los métodos estocásticos):
 ```bash
 python select_points_from_ckk.py 20261015_110357 --sizes 26 30 35 --targets 0.9 0.7 0.5
 ```
