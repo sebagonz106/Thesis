@@ -402,7 +402,7 @@ function resolve_T0(numbers::Vector{<:Integer}, N::Int,
         error("Pass either T0 (absolute) or theta_hot (relative to mean(numbers)), not both.")
     T0_used = T0 !== nothing ? T0 :
               theta_hot !== nothing ? theta_hot * Float64(sum(numbers)) / N :
-              Float64(sum(numbers)) / (4.0 * N)
+              Float64(sum(numbers)) / N
     return max(T0_used, eps(Float64))   # guard against degenerate all-zero instances
 end
 
@@ -1276,19 +1276,45 @@ end
 #     end
 # end
 
-# C3_ext — Extension of theta grid upwards (seed 106, selection)
-# Explore theta > 8 to find the cold edge of the plateau.
+# # C3_ext — Extension of theta grid upwards (seed 106, selection)
+# # Explore theta > 8 to find the cold edge of the plateau.
+# if abspath(PROGRAM_FILE) == @__FILE__
+#     N_values = [26, 30, 35]
+#     b_values = [[22, 23, 24], [26, 27, 28], [31, 32, 33]]
+#     for theta in [10.0, 12.0, 14.0, 16.0]
+#         run_phase_diagram_sweep(N_values, nothing, "linear";
+#             b_values=b_values, A=1.0, samples=100, seed=106,
+#             cooling_strategy="constant", theta_hot=theta,
+#             n_MCS_limit=1_000_000, min_T=1e-12,
+#             checkpoint_exponents=[1, 2, 3, 4, 5, 6])
+#         sleep(1.1) # avoid identical timestamps in the output files when running multiple sweeps in a row
+#     end
+# end
+
 if abspath(PROGRAM_FILE) == @__FILE__
-    N_values = [26, 30, 35]
-    b_values = [[22, 23, 24], [26, 27, 28], [31, 32, 33]]
-    for theta in [10.0, 12.0, 14.0, 16.0]
-        run_phase_diagram_sweep(N_values, nothing, "linear";
-            b_values=b_values, A=1.0, samples=100, seed=106,
-            cooling_strategy="constant", theta_hot=theta,
-            n_MCS_limit=1_000_000, min_T=1e-12,
-            checkpoint_exponents=[1, 2, 3, 4, 5, 6])
-        sleep(1.1) # avoid identical timestamps in the output files when running multiple sweeps in a row
-    end
+    # C4 — Metropolis final and convergence (seed=16, S_f = 10^7 * N)
+    THETA_M = 2.0    # selected in C3
+
+    # # N <= 30 : R = 200
+    # Ns_a = collect(10:30)
+    # b_a  = [N <= 27 ? collect((N - 3):(N - 1)) : collect((N - 4):(N - 1)) for N in Ns_a]
+    # run_phase_diagram_sweep(Ns_a, nothing, "linear"; b_values=b_a, A=1.0, samples=200, seed=16,
+    #     cooling_strategy="constant", theta_hot=THETA_M, n_MCS_limit=10_000_000, min_T=1e-12,
+    #     checkpoint_exponents=[1, 2, 3, 4, 5, 6, 7])
+    # sleep(1.1)
+
+    # # N >= 31 : R = 200
+    # Ns_b = collect(31:35)
+    # b_b  = [collect((N - 5):(N - 2)) for N in Ns_b]
+    # run_phase_diagram_sweep(Ns_b, nothing, "linear"; b_values=b_b, A=1.0, samples=200, seed=16,
+    #     cooling_strategy="constant", theta_hot=THETA_M, n_MCS_limit=10_000_000, min_T=1e-12,
+    #     checkpoint_exponents=[1, 2, 3, 4, 5, 6, 7])
+    # sleep(1.1)
+
+    # C4b — Extended horizon (one-time, N=30)
+    run_phase_diagram_sweep([35], nothing, "linear"; b_values=[[32, 33]], A=1.0, samples=200, seed=16,
+        cooling_strategy="constant", theta_hot=THETA_M, n_MCS_limit=100_000_000, min_T=1e-12,
+        checkpoint_exponents=[1, 2, 3, 4, 5, 6, 7, 8])
 end
 
 # Geometric, quadratic, A=25, n_MCS_limit=1_000_000 * N^(z-1)
