@@ -533,17 +533,17 @@ Per θ sweep in `code/Base/Experiments/`:
 
 ### Command used
 
+Merge (produces the consolidated output):
 ```
-julia -t auto SA4NPP_phase_diagram.jl
+python experiments/merge_experiments.py code/Base/Experiments --timestamps 20261218_235457 20261219_212901
 ```
-(main block in `SA4NPP_phase_diagram.jl`: `N=10:35`, `b=N-4..N-1 if N<=27 else N-6..N-1`, `samples=200`, `seed=16`, `cooling_strategy="constant"`, `theta_hot=2.0`, `regime="linear"`, `A=1.0`, `n_MCS_limit=10_000_000`, `max_nodes=1e11`, `checkpoint_exponents=[1,2,3,4,5,6,7]`)
+Source campaigns ran `julia -t auto SA4NPP_phase_diagram.jl` (main block: `N=10:35`, `b=N-4..N-1 if N<=27 else N-6..N-1`, `samples=200`, `seed=16`, `cooling_strategy="constant"`, `theta_hot=2.0`, `regime="linear"`, `A=1.0`, `n_MCS_limit=10_000_000`, `max_nodes=1e11`, `checkpoint_exponents=[1,2,3,4,5,6,7]`). Code: not modified.
 
-### Timestamps per part
+### Timestamps
 
 | Part | N range | Timestamp | Points | Runs | Elapsed wall-clock |
 |---|---|---|---:|---:|---|
-| C4 part 1 | N = 31..35 | `20261218_235457` | 21 | 4,200 | ~70.7 h (254,351.351 s) |
-| C4 part 2 | N = 10..30 | `20261219_212901` | 66 | 13,200 | ~84.7 h (304,819.783 s) |
+| C4 merged (fusion) | N = 10..35 | `20261220_174822` | 87 | 17,400 | ~155.3 h combined (part 1: 20261218_235457, ~70.7 h; part 2: 20261219_212901, ~84.7 h) |
 
 - Exit code: 0 | Threads: 12 | Julia: 1.12.6 | Code: not modified
 - Total: 17,400 individual runs (200 replicas × 87 points), ~155.3 h wall-clock combined
@@ -644,8 +644,7 @@ julia -t auto SA4NPP_phase_diagram.jl
 | 30 | 29 | 0.96667 | 0.365 |
 
 ### Output files
-- `code/Base/Experiments/npp_20261218_235457_{data,aggregated}.csv` + `_params.json` (part 1, N = 31..35)
-- `code/Base/Experiments/npp_20261219_212901_{data,aggregated}.csv` + `_params.json` (part 2, N = 10..30)
+- `code/Base/Experiments/npp_20261220_174822_{data,aggregated}.csv` + `_params.json` (merged C4, N = 10..35, 87 points)
 
 ### H3/H6 relevance
 - P_sat at budget S_f for the final campaign; κ_c can be extracted via interpolation from these points.

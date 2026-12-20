@@ -339,17 +339,28 @@ def detect_family(params, source):
 # ==============================================================================
 
 def load_experiment(members):
-    """Load one experiment's params.json + both CSVs into memory."""
+    """Load one experiment's params.json + both CSVs into memory.
+
+    Also captures the actual CSV fieldnames (column names) from each source
+    file so that merged output can preserve every column -- including new
+    ones added by later patches (e.g. theta_hot, theta_cold,
+    cooling_factor_used, elapsed_s, scheme, best_E_at_1e{k}N) -- instead of
+    relying on the static DATA_HEADER / AGG_HEADER lists.
+    """
     with open(members["params"], "r", encoding="utf-8") as fh:
         params = json.load(fh)
     family = detect_family(params, members["params"])
     if family == FAMILY_SA and "use_kk_init" not in params:
         params["use_kk_init"] = False
     with open(members["data"], "r", newline="", encoding="utf-8") as fh:
-        data_rows = list(csv.DictReader(fh))
+        reader = csv.DictReader(fh)
+        data_rows = list(reader)
+        data_fieldnames = reader.fieldnames
     with open(members["aggregated"], "r", newline="", encoding="utf-8") as fh:
-        agg_rows = list(csv.DictReader(fh))
-    return family, params, data_rows, agg_rows
+        reader = csv.DictReader(fh)
+        agg_rows = list(reader)
+        agg_fieldnames = reader.fieldnames
+    return family, params, data_rows, agg_rows, data_fieldnames, agg_fieldnames
 
 
 # ==============================================================================
@@ -457,7 +468,7 @@ def pick_winners(experiments, family):
         dict[(N, b) -> (winning_ts, winning_agg_row)]
     """
     candidates = {}  # (N, b) -> list of (ts, row)
-    for ts, (_params, _data_rows, agg_rows) in experiments.items():
+    for ts, (_params, _data_rows, agg_rows, _data_fn, _agg_fn) in experiments.items():
         for row in agg_rows:
             key = (int(row["N"]), int(row["b"]))
             candidates.setdefault(key, []).append((ts, row))
@@ -489,7 +500,7 @@ def build_merged_data(winners, experiments):
     merged = []
     for (N, b) in sorted(winners.keys()):
         winning_ts, _ = winners[(N, b)]
-        _params, data_rows, _agg_rows = experiments[winning_ts]
+        _params, data_rows, _agg_rows, _data_fn, _agg_fn = experiments[winning_ts]
         for row in data_rows:
             if int(row["N"]) == N and int(row["b"]) == b:
                 merged.append(row)
@@ -526,10 +537,8 @@ def recompute_aggregated_row(N, b, winning_row, data_subset, family):
     mean_final = statistics.mean(final_energies)
     std_final = statistics.stdev(final_energies) if n > 1 else 0.0
 
-    common = {
+    stats = {
         "N": N,
-        "regime": winning_row["regime"],
-        "kappa_actual": winning_row["kappa_actual"],
         "b": b,
         "count": n,
         "P_sat": p_sat,
@@ -542,27 +551,20 @@ def recompute_aggregated_row(N, b, winning_row, data_subset, family):
 
     if family == FAMILY_SA:
         mcs_used = [float(row["n_MCS_used"]) for row in data_subset]
-        mean_mcs_used = statistics.mean(mcs_used)
-        std_mcs_used = statistics.stdev(mcs_used) if n > 1 else 0.0
-        return {
-            **common,
-            "cooling_strategy": winning_row["cooling_strategy"],
-            "A_prefactor": winning_row["A_prefactor"],
-            "cooling_factor": winning_row.get("cooling_factor", ""),
-            "n_MCS": winning_row["n_MCS"],
-            "mean_MCS_used": mean_mcs_used,
-            "std_MCS_used": std_mcs_used,
-        }
+        stats["mean_MCS_used"] = statistics.mean(mcs_used)
+        stats["std_MCS_used"] = statistics.stdev(mcs_used) if n > 1 else 0.0
+    else:  # FAMILY_SEARCH
+        nodes_visited = [float(row["nodes_visited"]) for row in data_subset]
+        stats["mean_nodes_visited"] = statistics.mean(nodes_visited)
+        stats["n_limit_hit"] = sum(to_bool(row["limit_hit"]) for row in data_subset)
 
-    # FAMILY_SEARCH
-    nodes_visited = [float(row["nodes_visited"]) for row in data_subset]
-    mean_nodes = statistics.mean(nodes_visited)
-    n_limit_hit = sum(to_bool(row["limit_hit"]) for row in data_subset)
-    return {
-        **common,
-        "mean_nodes_visited": mean_nodes,
-        "n_limit_hit": n_limit_hit,
-    }
+    # Preserve every column from the winning source's aggregated row (this
+    # carries over family parameters such as scheme/theta_hot/theta_cold and
+    # any future columns verbatim), then let the recomputed statistics above
+    # win. The merged aggregated.csv therefore keeps all original columns.
+    merged = dict(winning_row)
+    merged.update(stats)
+    return merged
 
 
 # ==============================================================================
@@ -581,8 +583,20 @@ def merge_t0(all_params):
     t0_values = [p["T0"] for p in all_params.values()]
     if any(v == HEURISTIC_T0 for v in t0_values):
         return HEURISTIC_T0
-    numeric = [float(v) for v in t0_values]
-    return min(numeric)
+    numeric = []
+    heuristics = set()
+    for v in t0_values:
+        try:
+            numeric.append(float(v))
+        except (TypeError, ValueError):
+            heuristics.add(v)
+    if heuristics:
+        if len(heuristics) > 1:
+            raise ValueError(
+                f"Cannot merge: conflicting non-numeric T0 values: {sorted(heuristics)}"
+            )
+        return next(iter(heuristics))
+    return min(numeric) if numeric else None
 
 
 def build_merged_params(family, shared_fields, all_params, merged_data_rows, timestamp, elapsed_time):
@@ -634,7 +648,7 @@ def build_merged_params(family, shared_fields, all_params, merged_data_rows, tim
 
 def write_csv(path, header, rows):
     with open(path, "w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=header)
+        writer = csv.DictWriter(fh, fieldnames=header, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(rows)
 
@@ -689,15 +703,20 @@ def main():
     experiments = {}
     all_families = {}
     all_params = {}
+    all_data_fieldnames = []
+    all_agg_fieldnames = []
     for ts, members in selected.items():
         try:
-            family, params, data_rows, agg_rows = load_experiment(members)
+            (family, params, data_rows, agg_rows,
+             data_fieldnames, agg_fieldnames) = load_experiment(members)
         except ValueError as e:
             print(f"ERROR: {e}", file=sys.stderr)
             sys.exit(1)
-        experiments[ts] = (params, data_rows, agg_rows)
+        experiments[ts] = (params, data_rows, agg_rows, data_fieldnames, agg_fieldnames)
         all_families[ts] = family
         all_params[ts] = params
+        all_data_fieldnames.append(data_fieldnames)
+        all_agg_fieldnames.append(agg_fieldnames)
 
     try:
         family, shared_fields = validate_consistent_fields(all_families, all_params)
@@ -708,6 +727,25 @@ def main():
     family_label = "SA (simulated annealing)" if family == FAMILY_SA else "search (CKK/KK, Exhaustive_NPP.jl)"
     print(f"\nFamily: {family_label}")
     print("Shared fields: " + ", ".join(f"{k}={v!r}" for k, v in shared_fields.items()))
+
+    # Dynamic output headers: the union of every source column, in order of
+    # first appearance, so new columns (theta_hot, theta_cold,
+    # cooling_factor_used, elapsed_s, scheme, best_E_at_1e{k}N, ...) are
+    # preserved in the merged CSVs instead of being dropped by the static
+    # DATA_HEADER / AGG_HEADER lists.
+    def union_headers(lists):
+        seen = []
+        for fns in lists:
+            for f in fns:
+                if f not in seen:
+                    seen.append(f)
+        return seen
+
+    data_header = union_headers(all_data_fieldnames)
+    agg_header = union_headers(all_agg_fieldnames)
+
+    print(f"Data columns ({len(data_header)}): {', '.join(data_header)}")
+    print(f"Aggregated columns ({len(agg_header)}): {', '.join(agg_header)}")
 
     print("\nResolving (N, b) winners across experiments:")
     winners = pick_winners(experiments, family)
@@ -736,8 +774,8 @@ def main():
     agg_path = directory / f"npp_{merge_timestamp}_aggregated.csv"
     params_path = directory / f"npp_{merge_timestamp}_params.json"
 
-    write_csv(data_path, DATA_HEADER[family], merged_data_rows)
-    write_csv(agg_path, AGG_HEADER[family], merged_agg_rows)
+    write_csv(data_path, data_header, merged_data_rows)
+    write_csv(agg_path, agg_header, merged_agg_rows)
     write_json(params_path, merged_params)
 
     print(f"\nWrote:\n  {data_path}\n  {agg_path}\n  {params_path}")

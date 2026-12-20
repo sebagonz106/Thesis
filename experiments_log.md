@@ -12,7 +12,7 @@ Los plotters y scripts de análisis trabajan por marca temporal, por lo que vari
 | 20261214_010817 | C1 repetida aceptacion de equilibrio (H1, seed=106) | `julia -t auto code/T0_calibration/T0_calibration_SA4NPP.jl acceptance --N=20,25,30,35 --b-offsets=3,2,1 --ninst=40 --sweeps=20000 --seed=106 --theta-grid=1/64,1/32,1/16,1/8,1/4,1/2,1,2,4,8,16` | 2026-12-14 | 1.12.6 |
 | 20261214_013735 | C2b CKK referencia puntos de seleccion (seed=106) | `julia -t auto code/Base/c2b_run.jl` (harness temporal, eliminado tras ejecucion; `run_phase_diagram_sweep([26,30,35], nothing; b_values=[[22,23,24],[26,27,28],[31,32,33]], samples=100, seed=106, max_nodes=100000000000, algorithm=:ckk)` | 2026-12-14 | 1.12.6 |
 | 20261214_130950 a 20261215_235122 | C3 Metropolis seleccion de theta (H2, seed=106) | `julia -t auto SA4NPP_phase_diagram.jl` (main block: N=[26,30,35], b_values=[[22,23,24],[26,27,28],[31,32,33]], samples=100, seed=106, cooling_strategy="constant", theta_hot in {1/32,...,16}, n_MCS_limit=1_000_000, checkpoint_exponents=[1,2,3,4,5,6]) | 2026-12-14 a 2026-12-15 | 1.12.6 |
-| 20261218_235457 a 20261219_212901 | C4 Metropolis campaña final (H3/H6, seed=16) | `julia -t auto SA4NPP_phase_diagram.jl` (main block: N=10:35, b=N-4..N-1 if N<=27 else N-6..N-1, samples=200, seed=16, cooling_strategy="constant", theta_hot=2.0, n_MCS_limit=10_000_000, checkpoint_exponents=[1,2,3,4,5,6,7]) | 2026-12-18 a 2026-12-19 | 1.12.6 |
+| 20261220_174822 | C4 Metropolis campaña final (fusión, seed=16) | `python experiments/merge_experiments.py code/Base/Experiments --timestamps 20261218_235457 20261219_212901` | 2026-12-20 | 1.12.6 |
 | 20261214_040009 | C2a CKK campaña final referencia (seed=16) | `julia -t auto Exhaustive_NPP.jl` (main block: N=10:35, b=N−6…N−1, samples=200, seed=16, algorithm=:ckk, max_nodes=1e11) | 2026-12-14 | 1.12.6 |
 
 Notas:
@@ -57,6 +57,13 @@ Notas:
   * P_sat por punto: para N=31..35 va de 0.98 (N=31,b=26) a 0.355 (N=35,b=33); para N=10..30 va de 0.94 (N=29,b=25) a 0.285 (N=22,b=21). Tabla completa en EXPERIMENT_RESULTS.md.
   * Theta_M=2.0 confirmado desde C3.
   * Codigo SA4NPP_phase_diagram.jl no modificado (solo bloque main).
+
+- C4 (fusión):
+  * C4 unificado: dos bloques (N=31-35, timestamp 20261218_235457, 21 puntos, 4.200 runs, ~70.7 h; N=10-30, timestamp 20261219_212901, 66 puntos, 13.200 runs, ~84.7 h) fusionados en un único experimento con timestamp 20261220_174822.
+  * Total: 17.400 runs individuales, 87 puntos (N, b), semilla 16, θ_M=2.0, regime=linear, presupuesto S_f=10⁷·N, 0 limit_hit en todos los puntos.
+  * Salida: `npp_20261220_174822_{data,aggregated}.csv` + `_params.json` en `code/Base/Experiments/` con 27 columnas de data y 21 de aggregated (incluyendo `theta_hot`, `theta_cold`, `cooling_factor_used`, `elapsed_s`, `scheme`, `best_E_at_1e{k}N`).
+  * Script `experiments/merge_experiments.py` modificado para soportar columnas dinámicas (nuevas columnas del parche de SA4NPP_phase_diagram.jl se conservan al fusionar).
+  * Código `SA4NPP_phase_diagram.jl` no modificado en esta sesión (solo su main block ya contenía la llamada C4).
 
 - C3b: 5 barridos (theta=1.0, sqrt(2)~=1.414, 2.0, 2*sqrt(2)~=2.828, 4.0), N=[30,35], b_values=[[28],[33]], samples=200, 2,000 runs total, theta_M=2.0 confirmado (sin desplazamiento con refinamiento), output files npp_20261215_{150151,162100,175251,214904,230931}_{data,aggregated}.csv + _params.json.
 

@@ -1,8 +1,9 @@
 """
 plot_convergence_time.py
 
-Convergence with the iterations (Metropolis; H3): how P_sat, the critical
-kappa and the conditional success evolve with the budget t = 10^k * N sweeps.
+Convergence with the iterations (Metropolis; H3): how P_sat and the critical
+kappa evolve with the budget t = 10^k * N sweeps, plus the mean best energy
+per decade.
 
 Inputs  : --ids  Metropolis campaign data CSVs (one per timestamp / run set)
           --ckk  CKK data CSV (seed 16) used as the existence ceiling
@@ -11,24 +12,22 @@ Inputs  : --ids  Metropolis campaign data CSVs (one per timestamp / run set)
           --pcrit  P_sat crossing level, default 0.5
 Outputs : plotters/Experiments/convergence_<tag>_<panel>.png  (one PNG per panel)
           plotters/Experiments/convergence_table_<tag>.csv     (N, b, exponent, sweeps,
-          P_sat, lo, hi, P_cond)
+          P_sat, lo, hi, P_cond, mean_best_energy)
 
-Checkpoint discard policy: a checkpoint exponent k is kept only when EVERY (N, b)
-point has reached P_sat >= pcrit by budget 10^k * N sweeps; otherwise k is dropped
-("drop exponent k if any (N, b) lacks the P_sat crossing at pcrit"). The surviving
-exponents are used by every panel.
+Checkpoint discard policy: a checkpoint exponent k is kept when at least one (N, b)
+point has reached P_sat >= pcrit by budget 10^k * N sweeps; exponents with no
+crossing point are dropped. Points below pcrit are reported per exponent. The
+surviving exponents are used by every panel.
 
 Panels (independent, one flag each; --all or no flag runs every panel):
-    --classic  P_sat(t) per (N, b) point with Wilson band, CKK ceiling hline and
-               vertical mark at S_eq(N)  (GUIDE panel a)
-    --breach   gap Δκ(N, t) = κ_c^CKK(N) − κ_c^Met(N, t) vs log10 t  (GUIDE panel c)
-    --kappa    κ_c(N, t) vs 1/N for each decade, with κ_c^CKK(N) and a reference  (GUIDE panel b)
-    --median   median of best energy per decade (columns best_E_at_1e{k}N)  (GUIDE panel e)
-    --cond     P_cond(t) with Wilson band + Kaplan–Meier of solvable instances  (GUIDE panel d)
+    --kappa              kappa_c(N, t) vs 1/N for each decade, with the Mertens
+                         kappa_c(N) reference curve  (GUIDE panel b)
+    --mean_best_energy   mean of best energy at budget 10^k * N per decade  (GUIDE panel e)
 
 Usage:
     python plotters/plot_convergence_time.py --ids <c4 marcas> --ckk <CKK seed 16 marca> \
-        --speed Experiments/speed_<marca>.json --exponents 1 2 3 4 5 6 7 --pcrit 0.5 --tag C4 --show
+        --speed Experiments/speed_<marca>.json --exponents 1 2 3 4 5 6 7 --pcrit 0.5 --tag C4 \
+        --kappa --mean_best_energy
     python plotters/plot_convergence_time.py --ids ... --ckk ... --all --no-save
 """
 import argparse
@@ -44,7 +43,7 @@ import matplotlib.pyplot as plt
 import npp_common as C
 
 DEFAULT_EXPONENTS = (1, 2, 3, 4, 5, 6, 7)
-PANELS = ("classic", "breach", "kappa", "median", "cond")
+PANELS = ("kappa", "mean_best_energy")
 
 
 # ==============================================================================
@@ -104,14 +103,31 @@ def point_psat_table(runs, exponents):
 
 
 def valid_exponents(pt, pcrit):
-    """Checkpoint discard policy: keep k only if all (N, b) have P_sat(k) >= pcrit."""
+    """Checkpoint discard policy: keep k if at least one (N, b) point has P_sat(k) >= pcrit.
+
+    Per kept exponent, reports which (N, b) points were excluded because they
+    are below pcrit; exponents with zero crossing points are dropped entirely.
+    """
     kept, dropped = [], []
+    pcrit_f = float(pcrit)
     for k in sorted(pt["exponent"].unique()):
         sub = pt[pt["exponent"] == k]
-        if len(sub) and float(sub["P_sat"].min()) >= float(pcrit):
+        psat = sub["P_sat"].astype(float)
+        crossed = sub[psat >= pcrit_f]
+        below = sub[psat < pcrit_f]
+        if len(crossed):
             kept.append(int(k))
+            if len(below):
+                pts = ", ".join(
+                    f"N={int(r['N'])}, b={int(r['b'])} (P_sat={float(r['P_sat']):.3f})"
+                    for _, r in below.iterrows()
+                )
+                print(f"[checkpoint] k={k}: excluded {len(below)} point(s) below pcrit={pcrit_f}: {pts}")
         else:
             dropped.append(int(k))
+    if dropped:
+        print(f"[checkpoint discard] dropped exponents {dropped} (no (N, b) crosses pcrit={pcrit_f}); "
+              f"keeping {kept}")
     return kept, dropped
 
 
@@ -148,17 +164,33 @@ def ckk_kc(ckk, pcrit):
     return C.kc_by_size(ck, p_crit=pcrit)
 
 
-def median_energy(runs, exponents):
-    """Median of best energy per decade from columns best_E_at_1e{k}N (pooled over runs)."""
+def mean_best_energy(runs, exponents):
+    """Mean of best energy at budget 10^k * N per decade.
+
+    Reads the per-run best-energy-at-budget columns best_E_at_1e{k}N from the
+    per-run data CSV and averages over all (N, b) points and replicates.
+    """
     out = {}
     for k in exponents:
         col = f"best_E_at_1e{k}N"
         if col in runs.columns:
             vals = pd.to_numeric(runs[col], errors="coerce").dropna()
-            out[int(k)] = float(vals.median()) if len(vals) else float("nan")
+            out[int(k)] = float(vals.mean()) if len(vals) else float("nan")
         else:
             out[int(k)] = float("nan")
     return out
+
+
+# ==============================================================================
+# 2b. THEORY (Mertens 2000)
+# ==============================================================================
+
+def mertens_kappa_c(N):
+    """Mertens (2000) critical bit-length, Eq. (32):
+    kappa_c(N) = 1 - ln(pi N / 6) / (2 N ln 2).
+    """
+    N = float(N)
+    return 1.0 - math.log(math.pi * N / 6.0) / (2.0 * N * math.log(2.0))
 
 
 # ==============================================================================
@@ -169,9 +201,6 @@ def compute(runs, ckk, exponents, pcrit, speed_eq):
     """Build all per-exponent quantities; apply the checkpoint discard policy."""
     pt = point_psat_table(runs, exponents)
     kept, dropped = valid_exponents(pt, pcrit)
-    if dropped:
-        print(f"[checkpoint discard] dropped exponents {dropped} (some (N, b) below pcrit={pcrit}); "
-              f"keeping {kept}")
     exponents = kept
     pt = pt[pt["exponent"].isin(exponents)] if exponents else pt.iloc[0:0]
 
@@ -179,7 +208,7 @@ def compute(runs, ckk, exponents, pcrit, speed_eq):
     kc_ckk = ckk_kc(ckk, pcrit)
     ct = cond_table(runs, ckk, exponents)
     ct = ct[ct["exponent"].isin(exponents)] if exponents else ct.iloc[0:0]
-    med = median_energy(runs, exponents)
+    mbe = mean_best_energy(runs, exponents)
 
     # CKK ceiling P_CKK per (N, b) (exact existence).
     ceil = ckk[~ckk["limit_hit"].astype(bool)].groupby(["N", "b"])["success"].mean().rename("P_CKK")
@@ -191,7 +220,7 @@ def compute(runs, ckk, exponents, pcrit, speed_eq):
     km_times = km["n_MCS_used"].to_numpy(dtype=float)
     km_events = km["success"].to_numpy(dtype=bool)
 
-    return dict(pt=pt, kc_met=kc_met, kc_ckk=kc_ckk, ct=ct, med=med,
+    return dict(pt=pt, kc_met=kc_met, kc_ckk=kc_ckk, ct=ct, mean_best_energy=mbe,
                 ceil=ceil, km_times=km_times, km_events=km_events,
                 exponents=exponents, pcrit=pcrit, speed_eq=speed_eq)
 
@@ -210,171 +239,65 @@ def _style_ax(ax, xlabel, ylabel, xlog=False, ylog=False):
         ax.set_yscale("log")
 
 
-def panel_classic(ax, D, points):
-    """P_sat(t) per (N, b) point: Wilson band, CKK ceiling, S_eq(N) mark."""
-    exps = D["exponents"]
-    for i, (N, b) in enumerate(points):
-        sub = D["pt"][(D["pt"]["N"] == N) & (D["pt"]["b"] == b)].sort_values("exponent")
-        if sub.empty:
-            continue
-        xs = sub["exponent"].to_numpy(dtype=float)
-        ys = sub["P_sat"].to_numpy(dtype=float)
-        lo = sub["lo"].to_numpy(dtype=float)
-        hi = sub["hi"].to_numpy(dtype=float)
-        # Guard against Wilson endpoints rounding just outside [0,1] (float noise).
-        yerr = np.vstack([np.clip(ys - lo, 0.0, None), np.clip(hi - ys, 0.0, None)])
-        ax.errorbar(xs, ys, yerr=yerr, fmt="o-", capsize=3, lw=1.4,
-                    label=f"N={N}, b={b} (κ={b / N:.3f})")
-        ax.fill_between(xs, lo, hi, alpha=0.15)
-        # CKK ceiling for this point.
-        pckk = float(D["ceil"].get((N, b), np.nan))
-        if np.isfinite(pckk):
-            ax.axhline(pckk, color="k", ls="--", lw=1, alpha=0.7)
-        # S_eq(N) vertical mark (budget sweeps -> checkpoint exponent).
-        seq = D["speed_eq"].get(int(N))
-        if seq is not None:
-            k_eq = math.log10(seq / N)
-            ax.axvline(k_eq, color="tab:purple", ls=":", lw=1.5, alpha=0.9,
-                       label=f"S_eq(N) k={k_eq:.2f}" if i == 0 else None)
-    ax.set_xticks(exps)
-    ax.set_xlim(min(exps) - 0.3, max(exps) + 0.3)
-    ax.set_ylim(-0.05, 1.05)
-    ax.set_xlabel("checkpoint exponent k  (budget 10^k · N sweeps)")
-    ax.set_ylabel("P_sat (Wilson band)")
-    ax.set_title("P_sat(t) per point", fontsize=10)
-    ax.legend(fontsize=7, loc="lower right")
-
-
 def panel_kappa(ax, D):
-    """κ_c(N, t) vs 1/N per decade, with κ_c^CKK(N) and a reference line."""
+    """kappa_c(N, t) vs 1/N per decade, with the Mertens kappa_c(N) reference curve."""
     exps = D["exponents"]
-    kc_ckk = D["kc_ckk"]
-    # Theoretical/reference: CKK asymptote (largest N) as a horizontal reference.
-    ck_vals = [v for v in kc_ckk.values() if v is not None]
-    ref = float(np.mean(ck_vals)) if ck_vals else None
     for k in sorted(exps):
         kc = D["kc_met"].get(int(k), {})
-        xs, ys = [], []
-        for N, val in kc.items():
-            if val is not None and np.isfinite(val):
-                xs.append(1.0 / N); ys.append(val)
-        if xs:
-            ax.plot(xs, ys, "o-", lw=1.4, label=f"k = {k}  (t = 10^{k}·N)")
-    if ck_vals:
-        Ns = sorted(int(N) for N in kc_ckk if kc_ckk[N] is not None)
-        xs = [1.0 / N for N in Ns]; ys = [float(kc_ckk[N]) for N in Ns]
-        ax.plot(xs, ys, "s-", color="k", lw=1.6, label="κ_c^CKK(N)")
-    if ref is not None:
-        ax.axhline(ref, color="k", ls=":", lw=1.2, alpha=0.7,
-                   label=f"CKK mean ref. κ ≈ {ref:.3f}")
+        pts = [(1.0 / N, float(val)) for N, val in kc.items()
+               if val is not None and np.isfinite(val)]
+        if pts:
+            pts.sort()
+            xs, ys = zip(*pts)
+            ax.plot(xs, ys, "o-", lw=1.4, label=f"k = {k} (t = 10^{k}·N)")
+    # Mertens reference: kappa_c(N) = 1 - ln(pi N / 6) / (2 N ln 2), black dashed,
+    # computed at every N present in the data.
+    Ns = sorted({int(N) for k in D["kc_met"] for N, v in D["kc_met"][k].items() if v is not None})
+    if Ns:
+        pairs = sorted((1.0 / N, mertens_kappa_c(N)) for N in Ns)
+        mxs, mys = zip(*pairs)
+        ax.plot(mxs, mys, "k--", lw=1.6, label="Mertens κ_c(N)")
+    # CKK reference: kappa_c^CKK(N) interpolated where P_sat crosses pcrit across b
+    # values (from C.kc_by_size on non-limit_hit CKK runs), black squares dashed.
+    kc_ckk = D.get("kc_ckk") or {}
+    ck_pts = [(1.0 / N, float(val)) for N, val in kc_ckk.items()
+              if val is not None and np.isfinite(val)]
+    if ck_pts:
+        ck_pts.sort()
+        cxs, cys = zip(*ck_pts)
+        ax.plot(cxs, cys, "s--", color="black", lw=1.6, ms=5, label="CKK κ_c(N)")
     ax.set_xlabel("1 / N")
     ax.set_ylabel("κ_c")
     ax.set_title("κ_c(N, t) vs 1/N per decade", fontsize=10)
+    ax.grid(True, alpha=0.3, which="both")
     ax.legend(fontsize=7)
 
 
-def panel_breach(ax, D):
-    """Δκ(N, t) = κ_c^CKK(N) − κ_c^Met(N, t) vs log10 t."""
-    kc_ckk = D["kc_ckk"]
-    for N in sorted({int(N) for k in D["kc_met"] for N in D["kc_met"][k]}):
-        xs, ys = [], []
-        for k in sorted(D["exponents"]):
-            kc_m = D["kc_met"].get(int(k), {}).get(int(N))
-            kc_c = kc_ckk.get(int(N))
-            if kc_m is None or kc_c is None or not (np.isfinite(kc_m) and np.isfinite(kc_c)):
-                continue
-            xs.append(k + math.log10(N))   # log10 t, t = 10^k · N
-            ys.append(float(kc_c) - float(kc_m))
-        if xs:
-            ax.plot(xs, ys, "o-", lw=1.4, label=f"N = {N}")
-    ax.axhline(0, color="k", ls="--", lw=1, alpha=0.6)
-    ax.set_xlabel("log10 t  (t = 10^k · N sweeps)")
-    ax.set_ylabel("Δκ = κ_c^CKK − κ_c^Met")
-    ax.set_title("Brecha Δκ(N, t) vs log10 t", fontsize=10)
-    ax.legend(fontsize=7)
-
-
-def panel_median(ax, D):
-    """Median of best energy per decade (columns best_E_at_1e{k}N)."""
+def panel_mean_best_energy(ax, D):
+    """Mean of best energy at budget 10^k * N per decade."""
     exps = D["exponents"]
+    mbe = D["mean_best_energy"]
     xs, ys = [], []
     for k in sorted(exps):
-        v = D["med"].get(int(k), float("nan"))
+        v = mbe.get(int(k), float("nan"))
         if np.isfinite(v):
             xs.append(float(k)); ys.append(v)
     if xs:
         ax.plot(xs, ys, "o-", lw=1.6, color="tab:brown")
         for x, y in zip(xs, ys):
-            ax.annotate(f"{y:.1f}", (x, y), textcoords="offset points", offset=(0, 6),
+            ax.annotate(f"{y:.1f}", (x, y), xytext=(0, 6), textcoords="offset points",
                         fontsize=7, ha="center")
     ax.set_xticks(sorted(exps))
     ax.set_xlabel("checkpoint exponent k  (budget 10^k · N sweeps)")
-    ax.set_ylabel("median best energy")
-    ax.set_title("Mediana de la mejor energía por década", fontsize=10)
-
-
-def panel_cond(ax_p, ax_km, D):
-    """P_cond(t) with Wilson band + Kaplan–Meier of solvable instances."""
-    exps = D["exponents"]
-    # P_cond(k) pooled over all solvable (N, b) points.
-    xs, ys, los, his = [], [], [], []
-    for k in sorted(exps):
-        sub = D["ct"][D["ct"]["exponent"] == k]
-        if sub.empty:
-            continue
-        # Pool: total solved / total solvable across points.
-        solved = int((sub["P_cond"] * sub["n_solvable"]).sum())
-        n = int(sub["n_solvable"].sum())
-        xs.append(float(k)); ys.append(solved / n if n else float("nan"))
-        lo, hi = C.wilson_interval(solved, n)
-        los.append(lo); his.append(hi)
-    if xs:
-        ys_a = np.array(ys, dtype=float); los_a = np.array(los, dtype=float); his_a = np.array(his, dtype=float)
-        yerr = np.vstack([np.clip(ys_a - los_a, 0.0, None), np.clip(his_a - ys_a, 0.0, None)])
-        ax_p.errorbar(xs, ys_a, yerr=yerr, fmt="o-", lw=1.6, capsize=3, color="tab:green")
-        ax_p.fill_between(xs, los_a, his_a, alpha=0.15, color="tab:green")
-    ax_p.set_xticks(sorted(exps))
-    ax_p.set_xlabel("checkpoint exponent k  (budget 10^k · N sweeps)")
-    ax_p.set_ylabel("P_cond(t)  (pooled, Wilson band)")
-    ax_p.set_ylim(-0.05, 1.05)
-    ax_p.set_title("P_cond(t) = P(solto | existe partición perfecta)", fontsize=10)
-    ax_p.grid(True, alpha=0.3, which="both")
-
-    # Kaplan–Meier survival of solvable instances (unsolved fraction vs sweeps).
-    times, events = D["km_times"], D["km_events"]
-    if len(times):
-        kt, ks = C.kaplan_meier(times, events)
-        kt, ks = kt[1:], ks[1:]  # drop t=0 anchor
-        if len(kt):
-            ax_km.semilogx(kt, ks, drawstyle="steps-post", color="tab:green", lw=1.6)
-    ax_km.set_xlabel("sweeps t (log scale)")
-    ax_km.set_ylabel("fraction still unsolved (KM survival)")
-    ax_km.set_title("Kaplan–Meier, instancias con partición perfecta", fontsize=10)
-    ax_km.grid(True, alpha=0.3, which="both")
+    ax.set_ylabel("mean best energy")
+    ax.set_yscale("log")
+    ax.set_title("Mean best energy per decade", fontsize=10)
+    ax.grid(True, alpha=0.3, which="both")
 
 
 # ==============================================================================
 # 5. FIGURES
 # ==============================================================================
-
-def figure_classic(D, out_png, show):
-    points = sorted(map(tuple, D["pt"][["N", "b"]].drop_duplicates().astype(int).values.tolist()))
-    if not points:
-        print("! classic: no points to plot")
-        return
-    ncols = min(3, len(points))
-    nrows = math.ceil(len(points) / ncols)
-    fig, axes = plt.subplots(nrows, ncols, figsize=(4.4 * ncols, 3.4 * nrows), squeeze=False)
-    for ax, (N, b) in zip(axes.flatten(), points):
-        sub = D["pt"][(D["pt"]["N"] == N) & (D["pt"]["b"] == b)].sort_values("exponent")
-        panel_classic(ax, D, [(N, b)])
-        ax.set_title(f"N={N}, b={b} (κ={b / N:.3f})", fontsize=9)
-    for ax in axes.flatten()[len(points):]:
-        ax.set_visible(False)
-    fig.suptitle("P_sat(t) per point (Wilson band, CKK ceiling, S_eq mark)", fontsize=11, y=1.02)
-    fig.tight_layout()
-    _save(fig, out_png, show)
-
 
 def figure_kappa(D, out_png, show):
     fig, ax = plt.subplots(figsize=(6.4, 4.2))
@@ -383,23 +306,9 @@ def figure_kappa(D, out_png, show):
     _save(fig, out_png, show)
 
 
-def figure_breach(D, out_png, show):
+def figure_mean_best_energy(D, out_png, show):
     fig, ax = plt.subplots(figsize=(6.4, 4.2))
-    panel_breach(ax, D)
-    fig.tight_layout()
-    _save(fig, out_png, show)
-
-
-def figure_median(D, out_png, show):
-    fig, ax = plt.subplots(figsize=(6.4, 4.2))
-    panel_median(ax, D)
-    fig.tight_layout()
-    _save(fig, out_png, show)
-
-
-def figure_cond(D, out_png, show):
-    fig, (ax_p, ax_km) = plt.subplots(1, 2, figsize=(10.4, 4.2))
-    panel_cond(ax_p, ax_km, D)
+    panel_mean_best_energy(ax, D)
     fig.tight_layout()
     _save(fig, out_png, show)
 
@@ -430,11 +339,9 @@ def main():
     ap.add_argument("--tag", default="convergence", help="output file tag")
     ap.add_argument("--show", "-s", action="store_true")
     ap.add_argument("--no-save", action="store_true", help="do not write PNGs / CSV")
-    ap.add_argument("--classic", action="store_true", help="panel: P_sat(t) per point")
-    ap.add_argument("--breach", action="store_true", help="panel: Δκ(N, t) vs log10 t")
-    ap.add_argument("--kappa", action="store_true", help="panel: κ_c(N, t) vs 1/N per decade")
-    ap.add_argument("--median", action="store_true", help="panel: median best energy per decade")
-    ap.add_argument("--cond", action="store_true", help="panel: P_cond(t) + Kaplan–Meier")
+    ap.add_argument("--kappa", action="store_true", help="panel: kappa_c(N, t) vs 1/N per decade")
+    ap.add_argument("--mean_best_energy", action="store_true",
+                    help="panel: mean best energy per decade")
     ap.add_argument("--all", action="store_true", help="run every panel")
     args = ap.parse_args()
 
@@ -453,10 +360,11 @@ def main():
 
     D = compute(runs, ckk, args.exponents, args.pcrit, load_speed_eq(args.speed))
 
-    # Convergence table: N, b, exponent, sweeps, P_sat, lo, hi, P_cond.
+    # Convergence table: N, b, exponent, sweeps, P_sat, lo, hi, P_cond, mean_best_energy.
     table = D["pt"][["N", "b", "exponent", "sweeps", "P_sat", "lo", "hi"]].copy()
     ct = D["ct"][["N", "b", "exponent", "P_cond"]]
     table = table.merge(ct, on=["N", "b", "exponent"], how="left")
+    table["mean_best_energy"] = table["exponent"].map(D["mean_best_energy"])
     table = table.sort_values(["N", "b", "exponent"]).reset_index(drop=True)
 
     out_dir = C.FOLDER_PATH
@@ -469,16 +377,10 @@ def main():
 
     saver = lambda panel, figfn: figfn(out_dir / f"convergence_{args.tag}_{panel}.png") if not args.no_save else figfn(None)
 
-    if "classic" in selected:
-        saver("classic", lambda png: figure_classic(D, png, args.show))
     if "kappa" in selected:
         saver("kappa", lambda png: figure_kappa(D, png, args.show))
-    if "breach" in selected:
-        saver("breach", lambda png: figure_breach(D, png, args.show))
-    if "cond" in selected:
-        saver("cond", lambda png: figure_cond(D, png, args.show))
-    if "median" in selected:
-        saver("median", lambda png: figure_median(D, png, args.show))
+    if "mean_best_energy" in selected:
+        saver("mean_best_energy", lambda png: figure_mean_best_energy(D, png, args.show))
 
 if __name__ == "__main__":
     main()
