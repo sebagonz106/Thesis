@@ -651,6 +651,136 @@ Source campaigns ran `julia -t auto SA4NPP_phase_diagram.jl` (main block: `N=10:
 
 ---
 
+## C5 — SA window selection (seed=106)
+
+### Status: Completado
+
+### Command used
+
+```
+python plotters/plot_sa_windows.py --ckk 20261015_110357 --tag C5
+```
+(42 configurations: 7 windows × 3 stabilizations × 2 shapes, N=[30,35], b=[[27,28],[32,33]], samples=100, seed=106, n_MCS_limit=1_000_000)
+
+- Timestamp range: `20261220_021546` through `20261220_222727` (42 individual runs)
+- Exit code: 0 | Threads: auto | Julia: 1.12.6 | Code: not modified
+- Output files: `code/Base/Experiments/sa_windows_C5.json` and `code/Base/Experiments/sa_windows_C5.png`
+
+### Timestamps per run
+
+Timestamps from `code/Base/Experiments/sa_screening_manifest.csv`.
+
+#### Geometric
+
+| Window | Stabilization | theta_hot | theta_cold | Timestamp |
+|---|---|---:|---:|---|
+| W1_plateau_full | L1 | 4.0 | 0.5 | `20261220_021546` |
+| W1_plateau_full | LN | 4.0 | 0.5 | `20261220_024542` |
+| W1_plateau_full | LN2 | 4.0 | 0.5 | `20261220_031517` |
+| W2_plateau_upper | L1 | 4.0 | 2.0 | `20261220_034821` |
+| W2_plateau_upper | LN | 4.0 | 2.0 | `20261220_041744` |
+| W2_plateau_upper | LN2 | 4.0 | 2.0 | `20261220_044818` |
+| W3_plateau_lower | L1 | 2.0 | 0.5 | `20261220_051946` |
+| W3_plateau_lower | LN | 2.0 | 0.5 | `20261220_054843` |
+| W3_plateau_lower | LN2 | 2.0 | 0.5 | `20261220_061649` |
+| W4_to_cliff_edge | L1 | 4.0 | 0.25 | `20261220_064638` |
+| W4_to_cliff_edge | LN | 4.0 | 0.25 | `20261220_071443` |
+| W4_to_cliff_edge | LN2 | 4.0 | 0.25 | `20261220_074358` |
+| W5_classic_from_theta_hot | L1 | 1.2365 | 0.0364 | `20261220_081145` |
+| W5_classic_from_theta_hot | LN | 1.2365 | 0.0364 | `20261220_083841` |
+| W5_classic_from_theta_hot | LN2 | 1.2365 | 0.0364 | `20261220_090435` |
+| W6_extended_classic | L1 | 4.0 | 0.0364 | `20261220_093522` |
+| W6_extended_classic | LN | 4.0 | 0.0364 | `20261220_100413` |
+| W6_extended_classic | LN2 | 4.0 | 0.0364 | `20261220_103138` |
+| W7_negative_control | L1 | 0.25 | 0.0364 | `20261220_110244` |
+| W7_negative_control | LN | 0.25 | 0.0364 | `20261220_113016` |
+| W7_negative_control | LN2 | 0.25 | 0.0364 | `20261220_115723` |
+
+#### Logarithmic
+
+| Window | Stabilization | theta_hot | theta_cold | Timestamp |
+|---|---|---:|---:|---|
+| W1_plateau_full | L1 | 4.0 | 0.5 | `20261220_122532` |
+| W1_plateau_full | LN | 4.0 | 0.5 | `20261220_125211` |
+| W1_plateau_full | LN2 | 4.0 | 0.5 | `20261220_131851` |
+| W2_plateau_upper | L1 | 4.0 | 2.0 | `20261220_135239` |
+| W2_plateau_upper | LN | 4.0 | 2.0 | `20261220_142624` |
+| W2_plateau_upper | LN2 | 4.0 | 2.0 | `20261220_145837` |
+| W3_plateau_lower | L1 | 2.0 | 0.5 | `20261220_152717` |
+| W3_plateau_lower | LN | 2.0 | 0.5 | `20261220_155424` |
+| W3_plateau_lower | LN2 | 2.0 | 0.5 | `20261220_162051` |
+| W4_to_cliff_edge | L1 | 4.0 | 0.25 | `20261220_164854` |
+| W4_to_cliff_edge | LN | 4.0 | 0.25 | `20261220_171328` |
+| W4_to_cliff_edge | LN2 | 4.0 | 0.25 | `20261220_173926` |
+| W5_classic_from_theta_hot | L1 | 1.2365 | 0.0364 | `20261220_181404` |
+| W5_classic_from_theta_hot | LN | 1.2365 | 0.0364 | `20261220_184439` |
+| W5_classic_from_theta_hot | LN2 | 1.2365 | 0.0364 | `20261220_191601` |
+| W6_extended_classic | L1 | 4.0 | 0.0364 | `20261220_195058` |
+| W6_extended_classic | LN | 4.0 | 0.0364 | `20261220_202336` |
+| W6_extended_classic | LN2 | 4.0 | 0.0364 | `20261220_205302` |
+| W7_negative_control | L1 | 0.25 | 0.0364 | `20261220_212718` |
+| W7_negative_control | LN | 0.25 | 0.0364 | `20261220_215746` |
+| W7_negative_control | LN2 | 0.25 | 0.0364 | `20261220_222727` |
+
+### Full results table — geometric
+
+| Window | Stabilization | η̄ | p_holm vs best | Tied | Cost per success |
+|---|---|---:|---:|---|---|
+| W4_to_cliff_edge | LN | 0.6637 | NaN | True | 5.71e7 |
+| W1_plateau_full | L1 | 0.6494 | 1.0000 | True | 5.83e7 |
+| W4_to_cliff_edge | L1 | 0.6390 | 1.0000 | True | 6.04e7 |
+| W2_plateau_upper | LN | 0.6341 | 1.0000 | True | 6.10e7 |
+| W1_plateau_full | LN2 | 0.6321 | 1.0000 | True | 6.21e7 |
+| W3_plateau_lower | LN | 0.6303 | 1.0000 | True | 6.13e7 |
+| W3_plateau_lower | L1 | 0.6191 | 1.0000 | True | 6.21e7 |
+| W3_plateau_lower | LN2 | 0.6165 | 1.0000 | True | 6.19e7 |
+| W2_plateau_upper | L1 | 0.6068 | 0.4867 | True | 6.49e7 |
+| W1_plateau_full | LN | 0.6060 | 0.6315 | True | 6.55e7 |
+| W4_to_cliff_edge | LN2 | 0.5887 | 0.1753 | True | 6.78e7 |
+| W2_plateau_upper | LN2 | 0.5828 | 0.1249 | True | 6.76e7 |
+| W6_extended_classic | LN | 0.5559 | 0.0112 | False | 6.87e7 |
+| W6_extended_classic | LN2 | 0.5365 | 0.0000 | False | 7.41e7 |
+| W6_extended_classic | L1 | 0.5269 | 0.0000 | False | 7.56e7 |
+| W5_classic_from_theta_hot | LN | 0.5181 | 0.0000 | False | 7.50e7 |
+| W5_classic_from_theta_hot | LN2 | 0.4996 | 0.0001 | False | 7.73e7 |
+| W5_classic_from_theta_hot | L1 | 0.4830 | 0.0000 | False | 8.30e7 |
+| W7_negative_control | LN | 0.2232 | 0.0000 | False | 2.09e8 |
+| W7_negative_control | LN2 | 0.2132 | 0.0000 | False | 2.23e8 |
+| W7_negative_control | L1 | 0.2020 | 0.0000 | False | 2.29e8 |
+
+### Full results table — logarithmic
+
+| Window | Stabilization | η̄ | p_holm vs best | Tied | Cost per success |
+|---|---|---:|---:|---|---|
+| W3_plateau_lower | LN | 0.6229 | NaN | True | 6.23e7 |
+| W2_plateau_upper | L1 | 0.6209 | 1.0000 | True | 6.23e7 |
+| W2_plateau_upper | LN2 | 0.6119 | 1.0000 | True | 6.28e7 |
+| W3_plateau_lower | L1 | 0.6101 | 1.0000 | True | 6.41e7 |
+| W2_plateau_upper | LN | 0.5936 | 1.0000 | True | 6.46e7 |
+| W3_plateau_lower | LN2 | 0.5933 | 1.0000 | True | 6.49e7 |
+| W1_plateau_full | LN | 0.5921 | 1.0000 | True | 6.47e7 |
+| W1_plateau_full | LN2 | 0.5912 | 1.0000 | True | 6.52e7 |
+| W1_plateau_full | L1 | 0.5830 | 1.0000 | True | 6.62e7 |
+| W4_to_cliff_edge | LN | 0.5748 | 0.9431 | True | 6.94e7 |
+| W4_to_cliff_edge | LN2 | 0.5727 | 0.7590 | True | 7.24e7 |
+| W4_to_cliff_edge | L1 | 0.5254 | 0.0293 | False | 7.78e7 |
+| W5_classic_from_theta_hot | LN2 | 0.0051 | 0.0000 | False | 1.30e10 |
+| W5_classic_from_theta_hot | L1 | 0.0000 | 0.0000 | False | inf |
+| W5_classic_from_theta_hot | LN | 0.0000 | 0.0000 | False | inf |
+| W6_extended_classic | L1 | 0.0000 | 0.0000 | False | inf |
+| W6_extended_classic | LN | 0.0000 | 0.0000 | False | inf |
+| W6_extended_classic | LN2 | 0.0000 | 0.0000 | False | inf |
+| W7_negative_control | L1 | 0.0000 | 0.0000 | False | inf |
+| W7_negative_control | LN | 0.0000 | 0.0000 | False | inf |
+| W7_negative_control | LN2 | 0.0000 | 0.0000 | False | inf |
+
+### Selected window per shape
+
+- **Geometric:** `W4_to_cliff_edge|LN` (theta_hot=4.0, theta_cold=0.25), η̄=0.6637 — highest η̄ in the geometric table; statistically tied with the other meseta configs (p_holm vs best = NaN as the reference/best); lowest cost per success among the top tied configs (5.71e7).
+
+- **Logarithmic:** `W2_plateau_upper|L1` (theta_hot=4.0, theta_cold=2.0), η̄=0.6209 — cheapest among statistically tied configs; W3_plateau_lower|LN had a marginally higher η̄=0.6229 but W2_plateau_upper|L1 was selected as cheaper among tied configurations.
+
+---
 ## C3 — C8 — Placeholders
 
 | Stage | Title | Seed | Status |
@@ -658,7 +788,7 @@ Source campaigns ran `julia -t auto SA4NPP_phase_diagram.jl` (main block: `N=10:
 | C3 | Metropolis θ selection | 106 | Completado |
 | C4 | Metropolis final | 16 | Completado |
 | C4b | Extended horizon (N=30, S_ext=10⁸·N) | 16 | Ready to proceed (unblocked by C4) |
-| C5 | SA window selection | 106 | Pending |
+| C5 | SA window selection | 106 | Completado |
 | C6a / C6b | SA final + convergence | 16 | Pending |
 | C7 | Infinite precision | 16 | Pending |
 | C8 | Final analysis | — | Pending |

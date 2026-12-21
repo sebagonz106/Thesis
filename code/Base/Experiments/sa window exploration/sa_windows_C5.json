@@ -1,0 +1,14 @@
+{
+  "geometric": {
+    "window": "W4_to_cliff_edge",
+    "stabilization": "LN",
+    "theta_hot": 4.0,
+    "theta_cold": 0.25
+  },
+  "logarithmic": {
+    "window": "W2_plateau_upper",
+    "stabilization": "L1",
+    "theta_hot": 4.0,
+    "theta_cold": 2.0
+  }
+}

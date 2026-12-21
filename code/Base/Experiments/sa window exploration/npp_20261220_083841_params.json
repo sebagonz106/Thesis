@@ -1,0 +1,41 @@
+{
+  "A_prefactor": 1.0,
+  "N_values": [
+    30,
+    35
+  ],
+  "T0": "theta_hot * mean(numbers), theta_hot=1.2365",
+  "b_values": [
+    [
+      27,
+      28
+    ],
+    [
+      32,
+      33
+    ]
+  ],
+  "checkpoint_exponents": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "cooling_factor": null,
+  "cooling_strategy": "geometric",
+  "elapsed_time_seconds": 1614.523,
+  "kappa_values": null,
+  "min_T": 1.0e-12,
+  "n_MCS_limit": 1000000,
+  "n_individual_runs": 400,
+  "regime": "quadratic",
+  "samples": 100,
+  "scheme": "sa-geo:theta=1.2365->0.0364:L=N",
+  "seed": 106,
+  "theta_cold": 0.0364,
+  "theta_hot": 1.2365,
+  "timestamp": "20261220_083841",
+  "use_kk_init": false
+}

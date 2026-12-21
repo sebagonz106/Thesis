@@ -17,12 +17,12 @@ select_points_from_ckk.py. The CKK reference of these points must be run with th
 include("SA4NPP_phase_diagram.jl")
 
 # ---- temperature landmarks (dimensionless theta = T / <a>); REPLACE with C1/C3 results ----
-THETA_TOP  = 8.0      # two octaves above the plateau (must lie inside the grid explored in C3)
-THETA_HI   = 2.0      # upper edge of the Metropolis plateau
-THETA_M    = 1.0      # selected Metropolis temperature (centre of the plateau)
+THETA_TOP  = 4.0      # two octaves above the plateau (must lie inside the grid explored in C3)
+THETA_HI   = 4.0      # upper edge of the Metropolis plateau
+THETA_M    = 2.0      # selected Metropolis temperature (centre of the plateau)
 THETA_LO   = 0.5      # lower edge of the plateau
 THETA_CL   = 0.25     # first grid value below the plateau (edge of the cliff)
-THETA_F    = 0.036    # freezing temperature: equilibrium acceptance 0.02 (C1)
+THETA_F    = 0.0364   # freezing temperature: equilibrium acceptance 0.02 (C1)
 
 # ---- screening design ----------------------------------------------------------------------
 N_VALUES  = [30, 35]
@@ -30,17 +30,17 @@ B_VALUES  = [[27, 28], [32, 33]]        # CKK P ~ 0.7 and 0.5 at each N (select_
 SAMPLES   = 100
 BUDGET_PER_N = 1_000_000                 # S_s = 10^6 * N sweeps (low budget)
 CHECKPOINTS = [1, 2, 3, 4, 5, 6]
-SEED = 7                                 # screening seed: DIFFERENT from the final campaign (16) so the
+SEED = 106                               # screening seed: DIFFERENT from the final campaign (16) so the
                                          # selected configuration is not evaluated on the instances that selected it
 
 WINDOWS = [   # (name, theta_hot, theta_cold): inside / across / outside the plateau
-    ("W1_plateau_full",  THETA_HI,  THETA_LO),
-    ("W2_plateau_upper", THETA_HI,  THETA_M),
-    ("W3_plateau_lower", THETA_M,   THETA_LO),
-    ("W4_to_cliff_edge", THETA_HI,  THETA_CL),
-    ("W5_to_freeze",     THETA_HI,  THETA_F),
-    ("W6_above",         THETA_TOP, THETA_HI),
-    ("W7_below",         THETA_CL,  THETA_F),
+    ("W1_plateau_full",  4.0,  0.5),
+    ("W2_plateau_upper", 4.0,  2.0),
+    ("W3_plateau_lower", 2.0,  0.5),
+    ("W4_to_cliff_edge", 4.0,  0.25),
+    ("W5_classic_from_theta_hot", 1.2365, 0.0364),
+    ("W6_extended_classic", 4.0, 0.0364),
+    ("W7_negative_control", 0.25, 0.0364),
 ]
 STABILIZATIONS = [("L1", "linear"), ("LN", "quadratic"), ("LN2", "cubic")]   # 1, N, N^2 sweeps per temperature
 SHAPES = ["geometric", "logarithmic"]
@@ -60,6 +60,6 @@ for shape in SHAPES, (wname, th_hot, th_cold) in WINDOWS, (sname, regime) in STA
     open(manifest, "a") do io
         println(io, "$wname,$shape,$sname,$th_hot,$th_cold,$(basename(data_file))")
     end
-    sleep(1.1)       # timestamps have 1-second resolution: never reuse a file name
+    sleep(1.1)       # timestamps have 1-second resolution
 end
 println("\nManifest written: $manifest")

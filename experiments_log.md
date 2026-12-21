@@ -13,6 +13,7 @@ Los plotters y scripts de análisis trabajan por marca temporal, por lo que vari
 | 20261214_013735 | C2b CKK referencia puntos de seleccion (seed=106) | `julia -t auto code/Base/c2b_run.jl` (harness temporal, eliminado tras ejecucion; `run_phase_diagram_sweep([26,30,35], nothing; b_values=[[22,23,24],[26,27,28],[31,32,33]], samples=100, seed=106, max_nodes=100000000000, algorithm=:ckk)` | 2026-12-14 | 1.12.6 |
 | 20261214_130950 a 20261215_235122 | C3 Metropolis seleccion de theta (H2, seed=106) | `julia -t auto SA4NPP_phase_diagram.jl` (main block: N=[26,30,35], b_values=[[22,23,24],[26,27,28],[31,32,33]], samples=100, seed=106, cooling_strategy="constant", theta_hot in {1/32,...,16}, n_MCS_limit=1_000_000, checkpoint_exponents=[1,2,3,4,5,6]) | 2026-12-14 a 2026-12-15 | 1.12.6 |
 | 20261220_174822 | C4 Metropolis campaña final (fusión, seed=16) | `python experiments/merge_experiments.py code/Base/Experiments --timestamps 20261218_235457 20261219_212901` | 2026-12-20 | 1.12.6 |
+| 20261220_222727 | C5 recocido selección de ventana (seed=106) | `python plotters/plot_sa_windows.py --ckk 20261015_110357 --tag C5` (42 configs: 7 ventanas × 3 estab × 2 formas, N=[30,35], b=[[27,28],[32,33]], samples=100, seed=106, n_MCS_limit=1_000_000) | 2026-12-20 | 1.12.6 |
 | 20261214_040009 | C2a CKK campaña final referencia (seed=16) | `julia -t auto Exhaustive_NPP.jl` (main block: N=10:35, b=N−6…N−1, samples=200, seed=16, algorithm=:ckk, max_nodes=1e11) | 2026-12-14 | 1.12.6 |
 
 Notas:
@@ -64,6 +65,12 @@ Notas:
   * Salida: `npp_20261220_174822_{data,aggregated}.csv` + `_params.json` en `code/Base/Experiments/` con 27 columnas de data y 21 de aggregated (incluyendo `theta_hot`, `theta_cold`, `cooling_factor_used`, `elapsed_s`, `scheme`, `best_E_at_1e{k}N`).
   * Script `experiments/merge_experiments.py` modificado para soportar columnas dinámicas (nuevas columnas del parche de SA4NPP_phase_diagram.jl se conservan al fusionar).
   * Código `SA4NPP_phase_diagram.jl` no modificado en esta sesión (solo su main block ya contenía la llamada C4).
+
+- C5: 42 configuraciones (7 ventanas × 3 estabilizaciones × 2 formas), seed=106, 100 muestras cada una, presupuesto S_s=10⁶·N.
+  * Puntos: N=[30,35], b=[[27,28],[32,33]] (puntos informativos de C2b).
+  * Metadatos: theta_hot, theta_cold por ventana, regime, samples, seed, checkpoint_exponents.
+  * Selected: geometric W4_to_cliff_edge|LN (theta_hot=4.0, theta_cold=0.25), η̄=0.6637; logarithmic W2_plateau_upper|L1 (theta_hot=4.0, theta_cold=2.0), η̄=0.6209 (cheapest among statistically tied).
+  * Output: `code/Base/Experiments/sa_windows_C5.json` y `sa_windows_C5.png`.
 
 - C3b: 5 barridos (theta=1.0, sqrt(2)~=1.414, 2.0, 2*sqrt(2)~=2.828, 4.0), N=[30,35], b_values=[[28],[33]], samples=200, 2,000 runs total, theta_M=2.0 confirmado (sin desplazamiento con refinamiento), output files npp_20261215_{150151,162100,175251,214904,230931}_{data,aggregated}.csv + _params.json.
 
